@@ -318,17 +318,8 @@ const BLOCK_MENU_ITEMS: {
   { type: 'divider', label: 'Divisória', desc: 'Linha separadora', icon: Minus },
 ];
 
-export function extractSpotifyTrackId(urlOrId: string): string | null {
-  if (!urlOrId) return null;
-  const trimmed = urlOrId.trim();
-  if (trimmed.includes('open.spotify.com/track/')) {
-    return trimmed.split('track/')[1]?.split('?')[0] || null;
-  }
-  if (trimmed.includes('spotify:track:')) {
-    return trimmed.split('spotify:track:')[1] || null;
-  }
-  return trimmed.length >= 2 ? trimmed : null;
-}
+import { extractSpotifyTrackId } from '@/lib/spotify';
+export { extractSpotifyTrackId };
 
 function getSpanLabel(span?: number) {
   const s = span || 12;

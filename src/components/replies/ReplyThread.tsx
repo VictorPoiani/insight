@@ -1,5 +1,6 @@
 'use client';
 
+import { SpotifyTrack } from '@/components/feed/SpotifyTrack';
 import { NsfwGate } from '@/components/moderation/NsfwGate';
 import { ModerationBanner } from '@/components/moderation/ModerationBanner';
 import { MentionText } from '@/components/mentions/MentionText';
@@ -164,15 +165,7 @@ function ReplyItem({
           )}
 
           {node.spotify_track_id && !(Array.isArray(node.blocks) && node.blocks.length > 0) && (
-            <iframe
-              src={`https://open.spotify.com/embed/track/${node.spotify_track_id}?utm_source=generator&theme=0`}
-              width="100%"
-              height="80"
-              frameBorder="0"
-              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"
-              className="mt-2 rounded-lg"
-            />
+            <div className="mt-2"><SpotifyTrack trackId={node.spotify_track_id} className="rounded-lg" /></div>
           )}
 
           {/* Ações */}

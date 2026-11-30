@@ -1,5 +1,6 @@
 'use client';
 
+import { SpotifyTrack } from '@/components/feed/SpotifyTrack';
 import { askReport } from '@/lib/ui/feedback';
 import { useMyBlocks, setProfileBlock } from '@/lib/blocks';
 import { ask as confirmDialog } from '@/lib/ui/feedback';
@@ -1202,15 +1203,7 @@ export function PostCard({
             if (b.type === 'spotify' && b.spotifyTrackId) {
               return (
                 <div key={b.id || idx} style={cellStyle} className="py-1">
-                  <iframe
-                    src={`https://open.spotify.com/embed/track/${b.spotifyTrackId}?utm_source=generator&theme=0`}
-                    width="100%"
-                    height="80"
-                    frameBorder="0"
-                    allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                    loading="lazy"
-                    className="rounded-xl"
-                  />
+                  <SpotifyTrack trackId={b.spotifyTrackId} />
                 </div>
               );
             }
@@ -1453,15 +1446,7 @@ export function PostCard({
 
           {postSpotifyId && (
             <div className="mt-4">
-              <iframe
-                src={`https://open.spotify.com/embed/track/${postSpotifyId}?utm_source=generator&theme=0`}
-                width="100%"
-                height="80"
-                frameBorder="0"
-                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                loading="lazy"
-                className="rounded-xl"
-              />
+              <SpotifyTrack trackId={postSpotifyId} />
             </div>
           )}
         </>

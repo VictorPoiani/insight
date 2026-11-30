@@ -1,7 +1,6 @@
 import { ReplyBlock } from '@/types/database';
 import { SpotifyTrack } from '@/components/feed/SpotifyTrack';
 import { MentionText } from '@/components/mentions/MentionText';
-import { CustomSpotifyPlayer } from '@/components/feed/CustomSpotifyPlayer';
 import { VideoPlayer } from '@/components/media/VideoPlayer';
 
 /** Renderiza o corpo em blocos de uma resposta (texto puro, sem HTML do usuário). */

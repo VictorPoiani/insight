@@ -10,8 +10,8 @@ export const isSpotifyId = (v: string) => /^[A-Za-z0-9]{22}$/.test(v);
  * pela busca (nome "título artista" ou "it<ID>" do iTunes) → player do Insight.
  * Antes tudo ia para o embed do Spotify, que mostrava "Page not found".
  */
-export function SpotifyTrack({ trackId, className = 'rounded-xl' }: { trackId: string; className?: string }) {
-  if (!isSpotifyId(trackId)) return <CustomSpotifyPlayer trackId={trackId} />;
+export function SpotifyTrack({ trackId, className = 'rounded-xl', autoPlayInView = true }: { trackId: string; className?: string; autoPlayInView?: boolean }) {
+  if (!isSpotifyId(trackId)) return <CustomSpotifyPlayer trackId={trackId} autoPlayInView={autoPlayInView} />;
   return (
     <iframe
       src={`https://open.spotify.com/embed/track/${trackId}?utm_source=generator&theme=0`}

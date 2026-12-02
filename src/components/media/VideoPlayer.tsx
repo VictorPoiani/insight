@@ -150,11 +150,18 @@ export function VideoPlayer({
       autoPausingRef.current = true;
       v.pause();
     };
+    // música começou: vídeo com som pausa (o mudo segue tocando)
+    const onMusic = () => {
+      const v = videoRef.current;
+      if (v && !v.paused && !v.muted) v.pause();
+    };
     window.addEventListener(PLAY_EVENT, onOther);
     window.addEventListener(AUTO_EVENT, onOtherAuto);
+    window.addEventListener('insight-audio-play', onMusic);
     return () => {
       window.removeEventListener(PLAY_EVENT, onOther);
       window.removeEventListener(AUTO_EVENT, onOtherAuto);
+      window.removeEventListener('insight-audio-play', onMusic);
     };
   }, [gif]);
 

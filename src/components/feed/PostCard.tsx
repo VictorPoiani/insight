@@ -16,6 +16,7 @@ import { getPostFlags, setPostFlag } from '@/lib/postFlags';
 import { VideoPlayer } from '@/components/media/VideoPlayer';
 import { MindMapViewer } from '@/components/canvas/MindMapViewer';
 import { QuotedPostCard, QuoteComposerModal } from './QuotedPost';
+import { QuotedNewsCard } from '@/components/news/NewsQuote';
 import { SpoilerBlock } from './SpoilerBlock';
 import { ImageLightbox } from '@/components/media/ImageLightbox';
 import { loginHref } from '@/lib/account/loginRedirect';
@@ -1467,6 +1468,7 @@ export function PostCard({
       {previewUrl && !isEditing && !(isNsfw && !isPostOwner) && <LinkPreview url={previewUrl} />}
 
       {post.quoted_post_id && !isEditing && <QuotedPostCard postId={post.quoted_post_id} />}
+      {post.quoted_news && !isEditing && <QuotedNewsCard news={post.quoted_news} />}
 
       {/* Hashtags */}
       {postTags && postTags.length > 0 && !isEditing && (

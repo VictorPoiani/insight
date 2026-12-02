@@ -8,6 +8,17 @@ interface CustomSpotifyPlayerProps {
   trackId: string;
   onEdit?: () => void;
   compact?: boolean;
+  /** toca sozinho (prévia de 30 s) quando a maior parte do player entra na tela, como os vídeos */
+  autoPlayInView?: boolean;
+}
+
+/** Autoplay com som só depois de a pessoa interagir com a página (regra dos navegadores). */
+function musicAutoplayAllowed() {
+  if (typeof window === 'undefined') return false;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean }; userActivation?: { hasBeenActive: boolean } };
+  if (nav.connection?.saveData) return false;
+  return nav.userActivation ? nav.userActivation.hasBeenActive : true;
 }
 
 function formatSeconds(sec: number): string {
@@ -21,7 +32,11 @@ export function CustomSpotifyPlayer({
   trackId,
   onEdit,
   compact = false,
+  autoPlayInView = false,
 }: CustomSpotifyPlayerProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  /** pausado pela pessoa: não volta a tocar sozinho até o player sair da tela */
+  const userPausedRef = useRef(false);
   const [meta, setMeta] = useState<SpotifyTrackMetadata | null>(null);
   const [loading, setLoading] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -63,21 +78,26 @@ export function CustomSpotifyPlayer({
       }
     }
 
+    function handleVideoSound() {
+      if (audioRef.current && !audioRef.current.paused) {
+        audioRef.current.pause();
+        setIsPlaying(false);
+      }
+    }
+
     window.addEventListener('insight-audio-play', handleOtherAudioStart);
+    window.addEventListener('insight:video-play', handleVideoSound);
     return () => {
       window.removeEventListener('insight-audio-play', handleOtherAudioStart);
+      window.removeEventListener('insight:video-play', handleVideoSound);
       if (audioRef.current) {
         audioRef.current.pause();
       }
     };
   }, []);
 
-  function togglePlay() {
-    if (!meta?.previewUrl) {
-      window.open(meta?.spotifyUrl || `https://open.spotify.com`, '_blank', 'noopener,noreferrer');
-      return;
-    }
-
+  function ensureAudio() {
+    if (!meta?.previewUrl) return null;
     if (!audioRef.current) {
       const audio = new Audio(meta.previewUrl);
       audio.volume = 0.75;
@@ -93,22 +113,61 @@ export function CustomSpotifyPlayer({
       };
       audioRef.current = audio;
     }
+    return audioRef.current;
+  }
 
-    if (isPlaying) {
+  function startAudio() {
+    const audio = ensureAudio();
+    if (!audio) return;
+    window.dispatchEvent(new CustomEvent('insight-audio-play', { detail: { instanceId: instanceIdRef.current } }));
+    audio
+      .play()
+      .then(() => setIsPlaying(true))
+      .catch(() => setIsPlaying(false));
+  }
+
+  function togglePlay() {
+    if (!meta?.previewUrl) {
+      window.open(meta?.spotifyUrl || `https://open.spotify.com`, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (isPlaying && audioRef.current) {
       audioRef.current.pause();
       setIsPlaying(false);
+      userPausedRef.current = true;
     } else {
-      window.dispatchEvent(
-        new CustomEvent('insight-audio-play', {
-          detail: { instanceId: instanceIdRef.current },
-        })
-      );
-      audioRef.current
-        .play()
-        .then(() => setIsPlaying(true))
-        .catch(() => setIsPlaying(false));
+      userPausedRef.current = false;
+      startAudio();
     }
   }
+
+  // autoplay ao rolar: toca com ~60% visível, pausa quando sai da tela
+  const startRef = useRef(startAudio);
+  startRef.current = startAudio;
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!autoPlayInView || !meta?.previewUrl || !el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        const ratio = entry.isIntersecting ? entry.intersectionRatio : 0;
+        const audio = audioRef.current;
+        if (ratio >= 0.6) {
+          if ((!audio || audio.paused) && !userPausedRef.current && document.visibilityState === 'visible' && musicAutoplayAllowed()) {
+            startRef.current();
+          }
+        } else if (ratio < 0.3) {
+          userPausedRef.current = false;
+          if (audio && !audio.paused) {
+            audio.pause();
+            setIsPlaying(false);
+          }
+        }
+      },
+      { threshold: [0, 0.3, 0.6, 0.9] }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [autoPlayInView, meta?.previewUrl]);
 
   function handleSeek(e: React.MouseEvent<HTMLDivElement>) {
     if (!audioRef.current || !meta?.previewUrl) return;
@@ -133,7 +192,7 @@ export function CustomSpotifyPlayer({
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   return (
-    <div className="flex items-center gap-2 w-full max-w-lg">
+    <div ref={rootRef} className="flex items-center gap-2 w-full max-w-lg">
       <div className="group/player relative flex-1 min-w-0 rounded-xl bg-surface hover:bg-elevated/50 border border-border transition-all p-2.5 flex items-center gap-3 overflow-hidden">
         <button
           type="button"

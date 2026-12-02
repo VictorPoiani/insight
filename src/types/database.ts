@@ -350,6 +350,9 @@ export interface Post {
   replies_count?: number;
   /** Repost com comentário: Insight citado. */
   quoted_post_id?: string | null;
+  quoted_news_id?: string | null;
+  /** cópia da notícia comentada (preenchida pelo banco) */
+  quoted_news?: QuotedNews | null;
   /** Moderação (o autor vê os próprios itens retidos; os outros só veem 'approved'). */
   moderation_status?: 'pending' | 'approved' | 'review' | 'blocked' | 'appealed';
   is_nsfw?: boolean;
@@ -417,4 +420,13 @@ export interface CustomTopic {
   moderation_status?: 'pending' | 'approved' | 'review' | 'blocked' | 'appealed';
   is_nsfw?: boolean;
   moderation_reason?: string | null;
+}
+export interface QuotedNews {
+  id: string;
+  url: string;
+  title: string;
+  summary?: string;
+  image_url: string | null;
+  source_name: string;
+  published_at: string;
 }

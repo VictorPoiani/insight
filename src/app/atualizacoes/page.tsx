@@ -459,55 +459,8 @@ export default function NotificacoesPage() {
       }
     }
 
-    // 2. Busca complementar em `official_updates` (caso exista no schema)
-    const { data: offData, error: offErr } = await supabase
-      .from('official_updates')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (!offErr && Array.isArray(offData)) {
-      if (updatesErr) detectedTable = 'official_updates';
-      for (const row of offData) {
-        const norm = normalizeRowToOfficialUpdate(row, 'official_updates');
-        if (norm && !collected.some((c) => c.id === norm.id)) {
-          collected.push(norm);
-        }
-      }
-    }
-
-    // 3. Busca complementar em `notifications` (registos de sistema/mural)
-    const { data: notifData, error: notifErr } = await supabase
-      .from('notifications')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (!notifErr && Array.isArray(notifData)) {
-      if (updatesErr && offErr) detectedTable = 'notifications';
-      for (const row of notifData) {
-        if (!row.type || row.type === 'system' || row.blocks) {
-          const norm = normalizeRowToOfficialUpdate(row, 'notifications');
-          if (norm && !collected.some((c) => c.id === norm.id)) {
-            collected.push(norm);
-          }
-        }
-      }
-    }
-
-    // 4. Inclui também eventuais posts publicados com a tag #atualizacoes
-    const { data: taggedPosts } = await supabase
-      .from('posts')
-      .select('*')
-      .contains('tags', ['atualizacoes'])
-      .order('created_at', { ascending: false });
-
-    if (Array.isArray(taggedPosts)) {
-      for (const row of taggedPosts) {
-        const norm = normalizeRowToOfficialUpdate(row, 'posts');
-        if (norm && !collected.some((c) => c.id === norm.id)) {
-          collected.push(norm);
-        }
-      }
-    }
+    // Só notas de atualização (tabela `updates`). Antes também entravam notificações
+    // de sistema da pessoa (revisão de moderação etc.) e posts com #atualizacoes.
 
     collected.sort(
       (a, b) =>

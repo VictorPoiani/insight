@@ -3,7 +3,9 @@
 import { notify } from '@/lib/ui/feedback';
 import { InsightIcon } from '@/components/icons/InsightIcon';
 import { useState } from 'react';
-import { Heart, EyeOff, Share2, Newspaper, Plus, Check } from 'lucide-react';
+import { Heart, EyeOff, Share2, Newspaper, Plus, Check, MessageSquareQuote } from 'lucide-react';
+import { useNitro } from '@/components/nitro/NitroProvider';
+import { NewsQuoteModal } from './NewsQuote';
 import { TOPIC_BY_ID } from '@/lib/news/topics';
 import { decodeEntities } from '@/lib/news/rss';
 import { PostTime } from '@/components/feed/PostTime';
@@ -34,6 +36,8 @@ export function NewsCard({
 }) {
   const [imgOk, setImgOk] = useState(true);
   const [hidden, setHidden] = useState(false);
+  const [quoting, setQuoting] = useState(false);
+  const { viewer } = useNitro();
   const mainTopic = item.topics.map((t) => TOPIC_BY_ID.get(t)).find(Boolean);
   const suggestFollow = follows && onToggleFollow && mainTopic && !follows.has(mainTopic.id);
 
@@ -185,6 +189,17 @@ export function NewsCard({
           <Heart className={`w-4 h-4 ${item.liked ? 'fill-rose-500' : ''}`} />
           {item.like_count > 0 && <span className="font-mono text-[11px]">{item.like_count}</span>}
         </button>
+        {viewer && (
+          <button
+            type="button"
+            aria-label="Comentar notícia"
+            title="Comentar no seu perfil"
+            onClick={() => setQuoting(true)}
+            className="p-1.5 rounded-full text-muted hover:text-primary"
+          >
+            <MessageSquareQuote className="w-4 h-4" />
+          </button>
+        )}
         <button
           type="button"
           aria-label="Compartilhar"
@@ -218,6 +233,21 @@ export function NewsCard({
         </div>
       </div>
       </div>
+      {quoting && viewer && (
+        <NewsQuoteModal
+          me={viewer}
+          news={{
+            id: item.id,
+            url: item.url,
+            title: item.title,
+            summary: item.summary,
+            image_url: item.image_url,
+            source_name: item.source_name,
+            published_at: item.published_at,
+          }}
+          onClose={() => setQuoting(false)}
+        />
+      )}
     </article>
   );
 }

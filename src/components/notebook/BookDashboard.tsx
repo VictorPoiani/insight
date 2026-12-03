@@ -485,11 +485,11 @@ export function BookDashboard({ book, api, onOpen, onNew, onExport, role, level 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-black">Material de apoio</h2>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => onNew({ parentId: book.id, template: 'character' })}
-              className="flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--nb-pane-2)] text-xs font-bold hover:text-[var(--nb-hl)]"
+              className="flex items-center gap-1.5 h-8 px-3 rounded-lg whitespace-nowrap bg-[var(--nb-pane-2)] text-xs font-bold hover:text-[var(--nb-hl)]"
             >
               <UserRound className="w-3.5 h-3.5" /> Personagem
             </button>
@@ -497,14 +497,14 @@ export function BookDashboard({ book, api, onOpen, onNew, onExport, role, level 
               type="button"
               onClick={() => void openWorld()}
               title="Abre a área Mundo do projeto: Codex, mapas, cronologia e geradores"
-              className="flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--nb-pane-2)] text-xs font-bold hover:text-[var(--nb-hl)]"
+              className="flex items-center gap-1.5 h-8 px-3 rounded-lg whitespace-nowrap bg-[var(--nb-pane-2)] text-xs font-bold hover:text-[var(--nb-hl)]"
             >
               <MapIcon className="w-3.5 h-3.5" /> Mundo
             </button>
             <button
               type="button"
               onClick={() => onNew({ parentId: book.id, template: 'mindmap' })}
-              className="flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--nb-pane-2)] text-xs font-bold hover:text-[var(--nb-hl)]"
+              className="flex items-center gap-1.5 h-8 px-3 rounded-lg whitespace-nowrap bg-[var(--nb-pane-2)] text-xs font-bold hover:text-[var(--nb-hl)]"
             >
               <Glyph name="mindmap" className="text-[14px]" /> Mapa da trama
             </button>
@@ -512,7 +512,7 @@ export function BookDashboard({ book, api, onOpen, onNew, onExport, role, level 
               <button
                 type="button"
                 onClick={onExport}
-                className="flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--nb-pane-2)] text-xs font-bold hover:text-[var(--nb-hl)]"
+                className="flex items-center gap-1.5 h-8 px-3 rounded-lg whitespace-nowrap bg-[var(--nb-pane-2)] text-xs font-bold hover:text-[var(--nb-hl)]"
               >
                 <Download className="w-3.5 h-3.5" /> Exportar livro
               </button>

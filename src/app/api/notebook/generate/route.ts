@@ -10,7 +10,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { aiConfigured, aiJson, aiQuota } from '@/lib/notebook/ai';
 import type { GenKind, GenResult } from '@/lib/notebook/worldgen';
 
 export const runtime = 'nodejs';
@@ -62,51 +62,6 @@ function buildPrompt(kind: GenKind, body: Record<string, unknown>) {
   };
 }
 
-async function callGemini(system: string, user: string): Promise<string> {
-  // apelido que acompanha a versão atual do Flash-Lite; a versão fixa é a reserva
-  const models = Array.from(new Set([process.env.GEMINI_MODEL || 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite']));
-  let last = '';
-  for (const model of models) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY as string },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: user }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 1.05, maxOutputTokens: 2048 },
-      }),
-      signal: AbortSignal.timeout(40_000),
-    });
-    if (res.ok) {
-      const j = await res.json();
-      return (j?.candidates?.[0]?.content?.parts || []).map((p: { text?: string }) => p.text || '').join('');
-    }
-    last = `gemini ${model} ${res.status}: ${(await res.text()).slice(0, 300)}`;
-    if (res.status !== 404) break;
-  }
-  throw new Error(last);
-}
-
-async function callOpenAI(system: string, user: string): Promise<string> {
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-    body: JSON.stringify({
-      model: process.env.OPENAI_NOTEBOOK_MODEL || 'gpt-4.1-mini',
-      response_format: { type: 'json_object' },
-      temperature: 1,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-    }),
-    signal: AbortSignal.timeout(40_000),
-  });
-  if (!res.ok) throw new Error(`openai ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const j = await res.json();
-  return j?.choices?.[0]?.message?.content || '';
-}
-
 const TEMPLATES = new Set(['personagem', 'assentamento', 'organizacao', 'local']);
 
 /** Só o que o app espera, com tamanhos limitados (a resposta é texto de terceiros). */
@@ -148,26 +103,17 @@ export async function POST(req: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Entre na sua conta.' }, { status: 401 });
     const { data: allowed } = await supabase.rpc('notebook_has_access');
     if (!allowed) return NextResponse.json({ error: 'Sem acesso ao Notebook.' }, { status: 403 });
-    if (!process.env.GEMINI_API_KEY && !process.env.OPENAI_API_KEY) return NextResponse.json({ error: 'A geração com IA não está configurada.' }, { status: 503 });
+    if (!aiConfigured()) return NextResponse.json({ error: 'A geração com IA não está configurada.' }, { status: 503 });
 
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const kind = KINDS.includes(body.kind as GenKind) ? (body.kind as GenKind) : null;
     if (!kind) return NextResponse.json({ error: 'Gerador desconhecido.' }, { status: 400 });
 
     // limite diário por pessoa (janela do dia em UTC)
-    const { data: ok } = await createAdminClient().rpc('api_rate_hit', { p_bucket: `nbgen:${user.id}`, p_limit: DAILY_LIMIT, p_window_seconds: 86400 });
-    if (ok === false) return NextResponse.json({ error: `Você usou as ${DAILY_LIMIT} gerações com IA de hoje. Os geradores sem IA continuam livres.` }, { status: 429 });
+    if (!(await aiQuota('nbgen', user.id, DAILY_LIMIT))) return NextResponse.json({ error: `Você usou as ${DAILY_LIMIT} gerações com IA de hoje. Os geradores sem IA continuam livres.` }, { status: 429 });
 
     const { system, user: prompt } = buildPrompt(kind, body);
-    let text = '';
-    try {
-      text = process.env.GEMINI_API_KEY ? await callGemini(system, prompt) : await callOpenAI(system, prompt);
-    } catch (err) {
-      console.error('[notebook/generate] provedor principal', err);
-      if (process.env.GEMINI_API_KEY && process.env.OPENAI_API_KEY) text = await callOpenAI(system, prompt);
-      else throw err;
-    }
-    const json = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    const json = await aiJson(system, prompt, { temperature: 1.05 });
     const result = clean(json, kind);
     if (!result) return NextResponse.json({ error: 'A IA devolveu um resultado vazio. Tente de novo.' }, { status: 502 });
     return NextResponse.json(result);

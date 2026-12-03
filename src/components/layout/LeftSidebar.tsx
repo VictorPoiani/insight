@@ -258,6 +258,7 @@ export function LeftSidebar() {
   async function handleLogout() {
     setAccountMenuOpen(false);
     await supabase.auth.signOut();
+    try { localStorage.removeItem('insight-nb-viewer'); } catch { /* ignora */ }
     setCurrentUser(null);
     setUnreadCount(0);
     router.push('/');

@@ -51,8 +51,10 @@ import {
   LayoutGrid,
   Hash,
   Shuffle,
+  Share2,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { isNetworkError } from '@/lib/notebook/localStore';
 import { InsightAsterisk } from '@/components/brand/InsightAsterisk';
 import { PostComposer } from '@/components/feed/PostComposer';
 import { TopicWorkspaceView } from '@/components/feed/TopicWorkspaceView';
@@ -132,6 +134,9 @@ interface Viewer {
 }
 
 type LeftMode = 'files' | 'search' | 'todos' | null;
+
+/** último acesso confirmado (para abrir sem internet) */
+const VIEWER_KEY = 'insight-nb-viewer';
 type MainView = 'home' | 'note' | 'graph' | 'summary';
 
 const TABS_KEY = 'insight-notebook-tabs';
@@ -155,14 +160,37 @@ export function NotebookApp() {
   useEffect(() => {
     let alive = true;
     (async () => {
+      // sem internet: abre com o último acesso confirmado neste aparelho
+      const offlineViewer = (): Viewer | null => {
+        try {
+          const v = JSON.parse(localStorage.getItem(VIEWER_KEY) || 'null') as (Viewer & { at?: number }) | null;
+          // vale por 30 dias desde a última confirmação online
+          return v && v.id && (v.at || 0) > Date.now() - 30 * 864e5 ? v : null;
+        } catch {
+          return null;
+        }
+      };
+      const useOffline = () => {
+        // só com a sessão ainda guardada (sair da conta apaga o cookie e bloqueia isto)
+        const signedIn = typeof document !== 'undefined' && /(^|;\s*)sb-[^=]*-auth-token(\.0)?=/.test(document.cookie);
+        const v = signedIn ? offlineViewer() : null;
+        if (!alive) return true;
+        if (!v) return false;
+        setViewer(v);
+        setAccess('ok');
+        return true;
+      };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false && useOffline()) return;
       const {
         data: { session },
+        error: sessErr,
       } = await supabase.auth.getSession();
       if (!session?.user) {
+        if (sessErr && isNetworkError(sessErr) && useOffline()) return;
         if (alive) setAccess('anon');
         return;
       }
-      const [{ data: prof }, { data: allowed }] = await Promise.all([
+      const [{ data: prof, error: profErr }, { data: allowed }] = await Promise.all([
         supabase
           .from('profiles')
           .select('id, username, display_name, full_name, avatar_url, role, contributor_level')
@@ -171,13 +199,33 @@ export function NotebookApp() {
         supabase.rpc('notebook_has_access'),
       ]);
       if (!alive) return;
+      if (profErr && isNetworkError(profErr) && useOffline()) return;
       setViewer((prof as Viewer) || null);
       setAccess(prof && allowed ? 'ok' : 'locked');
+      try {
+        if (prof && allowed) localStorage.setItem(VIEWER_KEY, JSON.stringify({ ...(prof as Viewer), at: Date.now() }));
+        else localStorage.removeItem(VIEWER_KEY);
+      } catch {
+        /* ignora */
+      }
     })();
     return () => {
       alive = false;
     };
   }, [supabase]);
+
+  useEffect(() => {
+    if (access !== 'ok' || typeof navigator === 'undefined' || !('serviceWorker' in navigator) || process.env.NODE_ENV !== 'production') return;
+    void navigator.serviceWorker
+      .register('/sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .then((reg) => {
+        // guarda já os arquivos desta página, para a próxima abertura sem internet
+        const urls = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).map((e) => e.name).filter((u) => u.includes('/_next/static/'));
+        reg.active?.postMessage({ type: 'nb-warm', urls, page: '/notebook' });
+      })
+      .catch(() => {});
+  }, [access]);
 
   if (access === 'loading') {
     return (
@@ -1090,6 +1138,28 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
             run: () => {
               setRight(true);
               setRightTabReq({ tab: 'links', at: Date.now() });
+            },
+          },
+          {
+            id: 'continuity',
+            group: 'Nota atual',
+            label: 'Checar continuidade com o Codex',
+            icon: ic(Sparkles),
+            keywords: 'ia erros idade ficha verbete revisar',
+            run: () => {
+              setRight(true);
+              setRightTabReq({ tab: 'continuity', at: Date.now() });
+            },
+          },
+          {
+            id: 'readers',
+            group: 'Nota atual',
+            label: 'Mandar para leitura (beta-readers)',
+            icon: ic(Share2),
+            keywords: 'compartilhar link leitor comentarios revisao beta',
+            run: () => {
+              setRight(true);
+              setRightTabReq({ tab: 'readers', at: Date.now() });
             },
           },
           { id: 'heading', group: 'Nota atual', label: 'Ir para um título…', icon: ic(Hash), run: () => setTimeout(() => setPalette({ mode: '#', aside: false }), 0) },
@@ -2284,7 +2354,7 @@ function SaveBadge({ state, pending }: { state: NotebookApi['saveState']; pendin
       title={offline ? 'Sem conexão. Tudo fica guardado neste aparelho e sobe sozinho quando a internet voltar.' : undefined}
     >
       {icon}
-      <span className="hidden sm:inline">{label}</span>
+      <span className={offline ? '' : 'hidden sm:inline'}>{offline ? <><span className="sm:hidden">{pending ? `offline · ${pending}` : 'offline'}</span><span className="hidden sm:inline">{label}</span></> : label}</span>
     </span>
   );
 }

@@ -121,12 +121,12 @@ export function useNotebook(profileId: string | null) {
   const reload = useCallback(async () => {
     if (!profileId) return;
     setLoading(true);
-    const { data, error: err } = await supabase
-      .from('notebook_items')
-      .select(NOTEBOOK_META_COLUMNS)
-      .eq('profile_id', profileId)
-      .order('position', { ascending: true })
-      .limit(5000);
+    // aparelho sem rede: vai direto à lista guardada (o cliente do Supabase
+    // tentaria de novo por vários segundos antes de desistir)
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const { data, error: err } = offline
+      ? { data: null, error: { message: 'Failed to fetch (offline)' } }
+      : await supabase.from('notebook_items').select(NOTEBOOK_META_COLUMNS).eq('profile_id', profileId).order('position', { ascending: true }).limit(5000);
     let rows = (data || []) as unknown as NotebookItem[];
     if (err) {
       // sem rede: abre com a última lista guardada no aparelho
@@ -400,7 +400,10 @@ export function useNotebook(profileId: string | null) {
     async (id: string) => {
       const cur = itemsRef.current[id];
       if (cur?._full) return cur;
-      const { data, error: err } = await supabase.from('notebook_items').select(NOTEBOOK_FULL_COLUMNS).eq('id', id).maybeSingle();
+      const { data, error: err } =
+        typeof navigator !== 'undefined' && navigator.onLine === false
+          ? { data: null, error: { message: 'Failed to fetch (offline)' } }
+          : await supabase.from('notebook_items').select(NOTEBOOK_FULL_COLUMNS).eq('id', id).maybeSingle();
       let fromServer = data as unknown as NotebookItem | null;
       if (err || !data) {
         // sem rede: abre a cópia guardada no aparelho

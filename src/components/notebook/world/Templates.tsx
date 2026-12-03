@@ -43,6 +43,7 @@ export function TemplateDialog({ onPick, onClose }: { onPick: (templateId: strin
               placeholder="Nome do verbete"
               aria-label="Nome do verbete"
               className="nb-tpl-title"
+              data-big-text
             />
             <p className="text-[13px] text-[var(--nb-ink-3)]">Escolha um modelo: ele traz os campos da Infobox, as seções do texto e perguntas para guiar a escrita.</p>
           </div>
@@ -63,7 +64,10 @@ export function TemplateDialog({ onPick, onClose }: { onPick: (templateId: strin
                       <span className="nb-tpl-glyph">
                         <Glyph name={t.glyph} />
                       </span>
-                      <span>{t.name}</span>
+                      <span className="min-w-0">
+                        <span className="block">{t.name}</span>
+                        <span className="nb-tpl-hint">{t.hint}</span>
+                      </span>
                     </button>
                   ))}
                 </div>

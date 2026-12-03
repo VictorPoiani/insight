@@ -281,6 +281,7 @@ function Overview({
           placeholder="Sobre este mundo: o tom, a premissa, o que o torna diferente."
           aria-label="Sobre este mundo"
           className="nb-world-lede"
+          data-big-text
         />
         <p className="text-[13px] text-[var(--nb-ink-3)]">
           {verbetes.length} {verbetes.length === 1 ? 'verbete' : 'verbetes'} · {maps} {maps === 1 ? 'mapa' : 'mapas'} · {times} {times === 1 ? 'linha do tempo' : 'linhas do tempo'} ·{' '}

@@ -696,6 +696,8 @@ export default function ConfigPage() {
     }
 
     await supabase.auth.signOut();
+
+    try { localStorage.removeItem('insight-nb-viewer'); } catch { /* ignora */ }
     notify('Sua conta e seus dados foram removidos da plataforma.');
     router.push('/');
     router.refresh();
@@ -821,6 +823,7 @@ export default function ConfigPage() {
 
   async function handleLogout() {
     await supabase.auth.signOut();
+    try { localStorage.removeItem('insight-nb-viewer'); } catch { /* ignora */ }
     setUserEmail(null);
     setMyProfile(null);
     setIsStaff(false);

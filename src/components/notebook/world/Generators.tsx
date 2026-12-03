@@ -133,6 +133,7 @@ export function Generators({ project, entries }: { project: NotebookItem; entrie
             </li>
           ))}
         </ul>
+        <p className="nb-gen-now">{k.hint}</p>
 
         <div className="nb-gen-opts">
           <label>

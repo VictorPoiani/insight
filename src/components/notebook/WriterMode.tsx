@@ -29,6 +29,7 @@ import {
   Loader2,
   ExternalLink,
   FilePlus2,
+  Volume2,
   X,
 } from 'lucide-react';
 import { useEditor, EditorContent, type Editor } from '@tiptap/react';
@@ -42,6 +43,8 @@ import { BubbleMenu } from '@tiptap/react/menus';
 import { EntryRef, PendingMark } from './editor/extensions';
 import { Illustration, PageBreak } from './editor/bookExtensions';
 import { ImageBar } from './editor/ImageBar';
+import { RewriteButton, WritingAiHost } from './ai/WritingAi';
+import { openReadAloud } from './ai/ReadAloud';
 import { EntryLinkButtons, SuggestMenu, makeSuggest, mentionItems, type MenuState } from './editor/RichNoteEditor';
 import { useNotebookLinks } from './editor/linkContext';
 import { MENTION_TRIGGER } from '@/lib/notebook/copy';
@@ -248,7 +251,11 @@ export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immer
     const ed = editorRefW.current;
     if (!ed) return;
     const dom = ed.view.dom as HTMLElement;
-    const pageH = Math.round(dom.clientWidth * 1.42);
+    // a página do livro tem a largura do papel no computador; numa tela estreita
+    // o mesmo texto ocupa mais altura, então a página "cresce" na mesma proporção
+    const w = Math.max(1, dom.clientWidth);
+    const ref = Math.max(w, 560);
+    const pageH = Math.round((1.42 * ref * ref) / w);
     const kids = Array.from(dom.children) as HTMLElement[];
     const heights: number[] = [0];
     let segStart = dom.getBoundingClientRect().top;
@@ -409,7 +416,13 @@ export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immer
   const session = Math.max(0, words - (sessionStart.current ?? words));
   const pct = Math.min(1, words / goal);
   const status = (item.data?.status as ChapterStatus) || 'rascunho';
-  const statusMeta = CHAPTER_STATUS.find((s) => s.id === status)!;
+  /** o título cresce em linhas em vez de cortar (celular) */
+  const growTitle = useCallback((el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, []);
+  const statusMeta = CHAPTER_STATUS.find((s) => s.id === status) || CHAPTER_STATUS[1];
   const readMin = Math.max(1, Math.round(words / 220));
   const pages = paging.pages;
 
@@ -431,6 +444,7 @@ export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immer
         { icon: <FilePlus2 />, label: 'Nova página (Ctrl+Shift+Enter)', run: () => c().insertPageBreak().run() },
         { icon: <ImagePlus />, label: 'Imagem', run: () => fileRef.current?.click() },
         { icon: <Eraser />, label: 'Limpar formatação', run: () => c().unsetAllMarks().clearNodes().unsetTextAlign().run() },
+        { icon: <Volume2 />, label: 'Ouvir o capítulo em voz alta', run: () => openReadAloud(editor), sep: true },
         { icon: <Undo2 />, label: 'Desfazer (Ctrl+Z)', run: () => c().undo().run(), sep: true },
         { icon: <Redo2 />, label: 'Refazer (Ctrl+Shift+Z)', run: () => c().redo().run() },
       ]
@@ -549,11 +563,23 @@ export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immer
               {book.title.toUpperCase()} · CAPÍTULO {idx + 1 || ''}
             </button>
           )}
-          <input
+          <textarea
             className="nb-chapter-title"
+            data-big-text
+            rows={1}
             value={item.title}
             placeholder="Título do capítulo"
-            onChange={(e) => api.update(item.id, { title: e.target.value.slice(0, 200) || 'Sem título' }, { debounce: 700 })}
+            ref={growTitle}
+            onChange={(e) => {
+              growTitle(e.target);
+              api.update(item.id, { title: e.target.value.replace(/\s*\n\s*/g, ' ').slice(0, 200) || 'Sem título' }, { debounce: 700 });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                editor?.commands.focus('start');
+              }
+            }}
             aria-label="Título do capítulo"
           />
           <span className="nb-ornament mt-3 mb-10" aria-hidden="true">
@@ -564,6 +590,8 @@ export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immer
               <BubbleMenu editor={editor} shouldShow={showTextMenu}>
                 <div className="nb-rich-bubble" style={{ fontFamily: 'var(--font-sans, ui-sans-serif), system-ui, sans-serif' }}>
                   <EntryLinkButtons editor={editor} />
+                  <span className="w-px h-5 mx-1 bg-[var(--nb-line)] shrink-0" aria-hidden />
+                  <RewriteButton editor={editor} />
                 </div>
               </BubbleMenu>
               <BubbleMenu pluginKey="imageBar" editor={editor} shouldShow={showImageMenu}>
@@ -572,6 +600,7 @@ export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immer
                 </div>
               </BubbleMenu>
               <EditorContent editor={editor} />
+              <WritingAiHost editor={editor} itemId={item.id} />
               {menu && menu.items.length > 0 && <SuggestMenu menu={menu} onHover={(i) => setMenu.current({ ...menu, index: i })} />}
             </>
           ) : (
@@ -644,7 +673,7 @@ export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immer
       </div>
 
       {/* rodapé de estatísticas */}
-      <div className="nb-writer-chrome flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 border-t border-[var(--nb-line)] bg-[var(--nb-pane)] text-[11px] text-[var(--nb-ink-3)]">
+      <div className="nb-writer-chrome flex items-center gap-x-3 sm:gap-x-4 gap-y-2 px-3 sm:px-4 py-2 border-t border-[var(--nb-line)] bg-[var(--nb-pane)] text-[11px] text-[var(--nb-ink-3)]">
         <div className="flex items-center gap-2" title={`Meta do capítulo: ${goal.toLocaleString('pt-BR')} palavras`}>
           <svg width="22" height="22" viewBox="0 0 22 22" className="nb-ring">
             <circle cx="11" cy="11" r="9" fill="none" stroke="var(--nb-line)" strokeWidth="3" />
@@ -661,7 +690,10 @@ export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immer
             />
           </svg>
           <span className="font-mono text-[var(--nb-ink)]">{words.toLocaleString('pt-BR')}</span>
-          <span>/ {goal.toLocaleString('pt-BR')} palavras</span>
+          <span className="whitespace-nowrap">
+            / {goal.toLocaleString('pt-BR')}
+            <span className="hidden sm:inline"> palavras</span>
+          </span>
         </div>
         <span className="hidden sm:inline font-mono">+{session.toLocaleString('pt-BR')} nesta sessão</span>
         <span className="hidden md:inline">{pages} {pages === 1 ? 'página' : 'páginas'} · pág. {paging.current} {Math.round(Math.min(1, paging.fill) * 100)}% · {readMin} min de leitura</span>

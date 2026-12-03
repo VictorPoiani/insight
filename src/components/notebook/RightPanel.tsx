@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ListTree, Link2, Info, History, X, ArrowUpRight } from 'lucide-react';
+import { ListTree, Link2, Info, History, X, ArrowUpRight, ShieldCheck, MessageSquare } from 'lucide-react';
 import type { NotebookItem } from '@/lib/notebook/types';
 import type { NotebookApi } from '@/lib/notebook/useNotebook';
 import { extractHeadings, htmlToText, countWords } from '@/lib/notebook/markdown';
@@ -13,8 +13,10 @@ import { ICON_CHOICES } from '@/lib/notebook/glyphs';
 import { VersionHistory } from './history/VersionHistory';
 import { NoteMentions } from './entries/MentionContext';
 import { useNotebookLinks } from './editor/linkContext';
+import { Continuity } from './ai/Continuity';
+import { ReadersTab, readerScope, useOpenReaderComments } from './share/ReadersTab';
 
-export type RightTab = 'outline' | 'links' | 'info' | 'history';
+export type RightTab = 'outline' | 'links' | 'continuity' | 'readers' | 'info' | 'history';
 type Tab = RightTab;
 
 const COLORS = ['#64748b', '#2563eb', '#7c3aed', '#db2777', '#dc2626', '#d97706', '#ca8a04', '#16a34a', '#0d9488', '#0284c7'];
@@ -62,9 +64,16 @@ export function RightPanel({ item, api, onOpen, onJump, onClose, tabRequest }: P
     return item.links.map((l) => ({ title: l, target: byTitle.get(l.toLowerCase()) || null }));
   }, [api.items, item]);
 
+  const scope = useMemo(() => (item && item.kind === 'note' ? readerScope(item, api) : []), [item, api]);
+  const fetched = useOpenReaderComments(scope);
+  const [live, setLive] = useState<{ id: string; n: number } | null>(null);
+  const openComments = live && live.id === item?.id ? live.n : fetched;
+
   const tabs: { id: Tab; icon: React.ReactElement; label: string }[] = [
     { id: 'outline', icon: <ListTree />, label: 'Estrutura' },
     { id: 'links', icon: <Link2 />, label: `Conexões${backlinks.length ? ` · ${backlinks.length}` : ''}` },
+    { id: 'continuity', icon: <ShieldCheck />, label: 'Continuidade' },
+    { id: 'readers', icon: <MessageSquare />, label: `Leitores${openComments ? ` · ${openComments}` : ''}` },
     { id: 'info', icon: <Info />, label: 'Informações' },
     { id: 'history', icon: <History />, label: 'Histórico' },
   ];
@@ -80,11 +89,12 @@ export function RightPanel({ item, api, onOpen, onJump, onClose, tabRequest }: P
             aria-label={t.label}
             aria-pressed={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={`flex-1 flex items-center justify-center h-8 rounded-lg [&>svg]:w-4 [&>svg]:h-4 ${
+            className={`relative flex-1 flex items-center justify-center h-8 rounded-lg [&>svg]:w-4 [&>svg]:h-4 ${
               tab === t.id ? 'bg-[var(--nb-hl-soft)] text-[var(--nb-hl)]' : 'text-[var(--nb-ink-3)] hover:text-[var(--nb-ink)]'
             }`}
           >
             {t.icon}
+            {t.id === 'readers' && openComments > 0 && <span className="nb-rd-dot" aria-hidden />}
           </button>
         ))}
         {onClose && (
@@ -120,6 +130,12 @@ export function RightPanel({ item, api, onOpen, onJump, onClose, tabRequest }: P
           </div>
         )}
 
+        {item && tab === 'continuity' && (
+          <div className="py-1">
+            <Continuity item={item} api={api} entries={links.entries} onReadMore={links.readMore} />
+          </div>
+        )}
+
         {item && tab === 'links' && (
           <div className="space-y-4 py-1">
             <div className="h-52 rounded-xl border border-[var(--nb-line)] bg-[var(--nb-bg)] overflow-hidden">
@@ -145,6 +161,7 @@ export function RightPanel({ item, api, onOpen, onJump, onClose, tabRequest }: P
           </div>
         )}
 
+        {item && item.kind === 'note' && tab === 'readers' && <ReadersTab key={item.id} item={item} api={api} onOpen={onOpen} onCount={(n) => setLive({ id: item.id, n })} />}
         {item && tab === 'info' && <InfoTab item={item} api={api} />}
         {item && tab === 'history' && <VersionHistory key={item.id} item={item} api={api} />}
       </div>

@@ -18,6 +18,8 @@ export function ReleaseNotesModal() {
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
+    // link de leitura beta: quem abre pode nem ter conta no Insight
+    if (window.location.pathname.startsWith('/notebook/ler/')) return;
     try {
       const acknowledged = localStorage.getItem(NOTICE_STORAGE_KEY);
       if (!acknowledged) {

@@ -156,6 +156,13 @@ export default function PostDiscussionPage() {
       : null;
     const target = fromQuery || fromHash;
     if (target) setTimeout(() => focusReply(target), 200);
+    // botão "Responder" da notificação: abre já no campo de resposta
+    else if (window.location.hash === '#responder') {
+      setTimeout(() => {
+        mainComposerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        mainComposerRef.current?.focus({ preventScroll: true });
+      }, 250);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
 

@@ -70,7 +70,7 @@ export function ImportResultDialog({ result, onOpen, onClose }: { result: Import
     return (
       <Shell title="Lendo os arquivos…" kicker="Importar" onClose={() => {}}>
         <div className="flex items-center gap-2 text-[13px] text-[var(--nb-ink-2)]">
-          <Loader2 className="w-4 h-4 animate-spin" /> Convertendo para o Notebook. Isso leva alguns segundos.
+          <Loader2 className="w-4 h-4 animate-spin" /> Convertendo para o Sonnet. Isso leva alguns segundos.
         </div>
       </Shell>
     );

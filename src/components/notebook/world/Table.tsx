@@ -63,7 +63,7 @@ export function Table({ project, entries, inside }: { project: NotebookItem; ent
     return (
       <div className="nb-mesa-empty">
         <h2 className="nb-world-serif text-[30px] leading-tight">Mesa</h2>
-        <p>Para mestrar neste mundo: campanhas, o grupo de jogadores com fichas de atributos e um diário de cada sessão. Personagens ligam aos verbetes do Codex e às fichas do Notebook; sessões podem virar acontecimentos na cronologia.</p>
+        <p>Para mestrar neste mundo: campanhas, o grupo de jogadores com fichas de atributos e um diário de cada sessão. Personagens ligam aos verbetes do Codex e às fichas do Sonnet; sessões podem virar acontecimentos na cronologia.</p>
         <div className="flex flex-wrap items-center gap-3">
           <select value={preset} onChange={(e) => setPreset(e.target.value)} className="nb-world-select" aria-label="Atributos iniciais">
             {ATTR_PRESETS.map((p) => (

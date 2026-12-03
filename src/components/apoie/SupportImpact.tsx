@@ -6,7 +6,7 @@ const AREAS = [
   ['Banco de dados', 'posts, conversas, perfis e notificações'],
   ['Imagens e arquivos', 'o armazenamento do que a comunidade publica'],
   ['Segurança', 'moderação e proteção contra abuso e robôs'],
-  ['Evolução', 'novos módulos e melhorias, como o Notebook'],
+  ['Evolução', 'novos módulos e melhorias, como o Sonnet'],
 ] as const;
 
 export function SupportImpact() {
@@ -19,7 +19,7 @@ export function SupportImpact() {
           </h2>
           <p className="text-sm text-secondary leading-relaxed">
             Todo valor arrecadado aqui é destinado exclusivamente à sustentabilidade do Insight: hospedagem, banco de dados,
-            armazenamento de imagens e arquivos, ferramentas de segurança e a evolução contínua de módulos como o Notebook.
+            armazenamento de imagens e arquivos, ferramentas de segurança e a evolução contínua de módulos como o Sonnet.
           </p>
           <p className="text-sm text-secondary leading-relaxed">
             Apoiar o projeto é totalmente opcional, mas faz toda a diferença para continuarmos independentes, livres de poluição

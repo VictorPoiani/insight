@@ -88,10 +88,10 @@ export function NotebookCodesPanel() {
     <div className="px-6 py-6 space-y-4">
       <div>
         <h2 className="text-base font-extrabold text-primary flex items-center gap-2">
-          <KeyRound className="w-4 h-4 text-accent" /> Códigos do My Notebook ({available} disponíveis)
+          <KeyRound className="w-4 h-4 text-accent" /> Códigos do Sonnet ({available} disponíveis)
         </h2>
         <p className="text-xs text-muted mt-1">
-          Cada código libera o My Notebook para uma pessoa. Ela digita o código na tela do Notebook.
+          Cada código libera o Sonnet para uma pessoa. Ela digita o código na tela do Sonnet.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">

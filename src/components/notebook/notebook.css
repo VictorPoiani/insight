@@ -521,17 +521,14 @@
 .nb-splash[data-leaving='true'] { opacity: 0; visibility: hidden; pointer-events: none; }
 .nb-splash[data-leaving='true'] .nb-splash-inner { transform: scale(1.06); opacity: 0; }
 .nb-splash-inner { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.4s; }
-.nb-splash-mark { width: 54px; height: 54px; animation: nb-splash-turn 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-.nb-splash-mark path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: nb-splash-draw 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
-.nb-splash-mark path:nth-child(2) { animation-delay: 0.12s; }
-.nb-splash-mark path:nth-child(3) { animation-delay: 0.24s; }
+.nb-splash-mark { width: 60px; height: 60px; color: var(--primary); stroke-width: 1.6; }
 .nb-splash-name {
   color: var(--primary);
-  font-weight: 900;
-  font-size: 15px;
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-  animation: nb-splash-name 0.8s 0.25s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  font-size: 26px;
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  animation: nb-splash-name 0.9s 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 .nb-splash-bar { width: 72px; height: 2px; border-radius: 2px; background: var(--border); overflow: hidden; position: relative; }
 .nb-splash-bar::after {
@@ -545,7 +542,7 @@
 }
 @keyframes nb-splash-draw { to { stroke-dashoffset: 0; } }
 @keyframes nb-splash-turn { from { transform: rotate(-90deg) scale(0.7); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes nb-splash-name { from { opacity: 0; letter-spacing: 0.6em; filter: blur(3px); } to { opacity: 1; letter-spacing: 0.32em; filter: none; } }
+@keyframes nb-splash-name { from { opacity: 0; transform: translateY(6px); filter: blur(4px); letter-spacing: 0.2em; } to { opacity: 1; transform: none; filter: none; letter-spacing: 0.04em; } }
 @keyframes nb-splash-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @keyframes nb-splash-glow { from { opacity: 0.6; } to { opacity: 1; } }
 

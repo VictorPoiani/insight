@@ -208,7 +208,7 @@ export function trackStockDownload(provider: string, track?: string) {
 const pixabay: CanvasPlugin = {
   id: 'pixabay',
   name: 'Pixabay',
-  description: 'Fotos gratuitas para qualquer uso. A original sobe para o seu Notebook.',
+  description: 'Fotos gratuitas para qualquer uso. A original sobe para o seu Sonnet.',
   hint: 'Buscar no Pixabay…',
   provider: 'pixabay',
   needsKey: 'PIXABAY_API_KEY',

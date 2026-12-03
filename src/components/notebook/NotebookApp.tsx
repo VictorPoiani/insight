@@ -1037,8 +1037,8 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     { id: 'canvas', group: 'Criar', label: 'Novo canvas', icon: <Glyph name="canvas" />, keywords: 'quadro obsidian cartoes', run: () => void newInContext('canvas') },
     { id: 'capture', group: 'Criar', label: 'Capturar ideia na Caixa de entrada', icon: ic(Inbox), shortcut: 'Ctrl+Alt+N', keywords: 'inbox rapida quick', run: () => window.dispatchEvent(new Event(QUICK_CAPTURE_EVENT)) },
     ...(noteOpen && active!.kind === 'note' ? [{ id: 'proof', group: 'Nota atual', label: 'Prova final (como o leitor vai ver)', icon: ic(Eye), shortcut: 'Ctrl+Alt+R', keywords: 'leitura preview previa diagramacao', run: () => setProof(active!.id) }] : []),
-    { id: 'library', group: 'Notebook', label: 'Biblioteca de mídias', icon: ic(Images), keywords: 'imagens arquivos r2 midia orfas assets', run: () => setLibOpen(true) },
-    { id: 'trash-open', group: 'Notebook', label: 'Abrir a lixeira', icon: ic(Trash2), keywords: 'apagados restaurar excluidos', run: () => setTrashOpen(true) },
+    { id: 'library', group: 'Sonnet', label: 'Biblioteca de mídias', icon: ic(Images), keywords: 'imagens arquivos r2 midia orfas assets', run: () => setLibOpen(true) },
+    { id: 'trash-open', group: 'Sonnet', label: 'Abrir a lixeira', icon: ic(Trash2), keywords: 'apagados restaurar excluidos', run: () => setTrashOpen(true) },
     { id: 'book', group: 'Criar', label: 'Novo livro', icon: ic(BookPlus), run: () => void createAndOpen({ template: 'book' }) },
     { id: 'daily', group: 'Criar', label: 'Nota de hoje', icon: ic(CalendarDays), keywords: 'diario diário', run: () => void openDaily() },
     session.state
@@ -1200,7 +1200,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     { id: 'mentions', group: 'Navegar', label: 'Buscar menção…', icon: ic(Sparkles), run: () => setTimeout(() => setPalette({ mode: '+', aside: false }), 0) },
     { id: 'graph', group: 'Navegar', label: 'Grafo de notas', icon: ic(Network), shortcut: 'Ctrl+G', run: () => setView('graph') },
     { id: 'import', group: 'Arquivo', label: 'Importar arquivos', icon: ic(Upload), run: () => startImport(currentProjectId) },
-    { id: 'export-all', group: 'Arquivo', label: 'Backup do Notebook ou do projeto (.zip)', icon: ic(Download), run: () => void runExportAll() },
+    { id: 'export-all', group: 'Arquivo', label: 'Backup do Sonnet ou do projeto (.zip)', icon: ic(Download), run: () => void runExportAll() },
   ];
 
   // botão direito: ações gerais do Notebook

@@ -64,7 +64,7 @@ export function TodoPanel({ api, projectId, onGo }: { api: NotebookApi; projectI
           {project && isProject(project) && (
             <select value={scope} onChange={(e) => setScope(e.target.value as 'projeto' | 'tudo')} aria-label="Onde">
               <option value="projeto">{project.title}</option>
-              <option value="tudo">Todo o Notebook</option>
+              <option value="tudo">Todo o Sonnet</option>
             </select>
           )}
           <div className="nb-todos-kinds" role="tablist">

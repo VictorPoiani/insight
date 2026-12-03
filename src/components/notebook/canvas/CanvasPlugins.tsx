@@ -144,7 +144,7 @@ export function PluginPanel({
           {images.length > 0 && (
             <p className="nb-cv-plugins-foot">
               Clique para pôr no centro ou arraste para o quadro.{' '}
-              {plugin.id === 'unsplash' ? 'A foto fica no Unsplash, com o crédito do fotógrafo.' : 'A imagem original sobe para o seu Notebook com o crédito do autor.'}
+              {plugin.id === 'unsplash' ? 'A foto fica no Unsplash, com o crédito do fotógrafo.' : 'A imagem original sobe para o seu Sonnet com o crédito do autor.'}
             </p>
           )}
         </>
@@ -187,7 +187,7 @@ function DrivePane({ onFiles, maxBytes }: { onFiles: (files: File[]) => void; ma
         {busy ? <Loader2 className="animate-spin" /> : <HardDrive />}
         {busy || 'Escolher do Drive'}
       </button>
-      <p>Na primeira vez, o Google pede permissão. Os arquivos escolhidos sobem sem perda para o seu Notebook; Google Docs viram cartões de texto e Planilhas e Apresentações viram PDF.</p>
+      <p>Na primeira vez, o Google pede permissão. Os arquivos escolhidos sobem sem perda para o seu Sonnet; Google Docs viram cartões de texto e Planilhas e Apresentações viram PDF.</p>
       {error && <p className="nb-cv-plugins-msg nb-cv-plugins-msg--err">{error}</p>}
     </div>
   );

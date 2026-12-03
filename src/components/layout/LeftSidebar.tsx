@@ -28,7 +28,7 @@ import { NotebookNavItem } from '@/components/notebook/NotebookNavItem';
 
 type NavItem = { name: string; href: string; icon: typeof House; showBadge?: boolean; soon?: boolean };
 
-// Ordem: Início, My Notebook, Notificações, Apoie, Configurações, Insight Nitro
+// Ordem: Início, Notificações, Leituras, Apoie, Configurações, Insight Nitro | Sonnet
 // (Tutorial, Atualizações e Sobre ficam na barra direita)
 const HOME_ITEM: NavItem = { name: 'Início', href: '/', icon: House };
 const MAIN_ITEMS: NavItem[] = [
@@ -381,8 +381,6 @@ export function LeftSidebar() {
         {/* Navegação Principal */}
         <nav className="space-y-1">
           {renderNavItem(HOME_ITEM)}
-          {/* My Notebook — beta fechada: só admin entra; os demais veem bloqueado */}
-          <NotebookNavItem variant="sidebar" collapsed={isCollapsed} isAdmin={currentUser?.role === 'admin'} active={pathname.startsWith('/notebook')} />
           {MAIN_ITEMS.map(renderNavItem)}
           {/* Insight Nitro — todos veem catálogo e planos; só admin aplica (beta) */}
           <Link
@@ -406,6 +404,9 @@ export function LeftSidebar() {
             )}
           </Link>
 
+          {/* Sonnet: entrada própria, separada do resto do site */}
+          <div className={`my-3 h-px ${isCollapsed ? 'mx-2' : 'mx-3'}`} style={{ background: 'var(--border)' }} role="separator" />
+          <NotebookNavItem variant="sidebar" collapsed={isCollapsed} isAdmin={currentUser?.role === 'admin'} active={pathname.startsWith('/notebook')} />
         </nav>
       </div>
 

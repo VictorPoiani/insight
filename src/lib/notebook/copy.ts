@@ -2,9 +2,9 @@
  * Nome e textos de marca do Notebook num lugar só.
  * O nome ainda pode mudar: troque aqui e todo o site acompanha.
  */
-export const NOTEBOOK_NAME = 'My Notebook';
+export const NOTEBOOK_NAME = 'Sonnet';
 /** forma curta (botões, trilhas) */
-export const NOTEBOOK_SHORT = 'Notebook';
+export const NOTEBOOK_SHORT = 'Sonnet';
 
 /**
  * Caractere que abre o menu de menções no texto. O @ fica reservado para

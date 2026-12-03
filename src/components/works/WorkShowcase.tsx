@@ -160,7 +160,7 @@ export function WorkShowcase({ profileId, isOwner, onChanged }: { profileId: str
             </ul>
           </>
         )}
-        {!pub.length && <p className="wk-sc-hint">Nenhuma obra visível ainda. Publique pelo Notebook (“Publicar no Insight”).</p>}
+        {!pub.length && <p className="wk-sc-hint">Nenhuma obra visível ainda. Publique pelo Sonnet (“Publicar no Insight”).</p>}
         <footer className="wk-sc-foot">
           {show && (
             <button type="button" className="wk-btn is-ghost" onClick={() => void removeAll()}>

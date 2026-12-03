@@ -276,7 +276,7 @@ const CHAPTERS: Chapter[] = [
         <Figure n="5.2" onOpen={open} tilt={-0.5} fig={FIGS['topic-poemas']} />
         <Figure n="5.3" onOpen={open} tilt={0.3} fig={FIGS['topic-habitos']} />
         <Tip>
-          Em Poemas &amp; Livros, o botão “Trazer do Notebook” copia um capítulo do {NOTEBOOK_NAME} para o mural, e o ícone de caderno abre o original para continuar escrevendo.
+          Em Poemas &amp; Livros, o botão “Trazer do Sonnet” copia um capítulo do {NOTEBOOK_NAME} para o mural, e o ícone de caderno abre o original para continuar escrevendo.
         </Tip>
       </>
     ),

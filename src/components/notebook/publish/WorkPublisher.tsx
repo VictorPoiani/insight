@@ -177,7 +177,7 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
 
   const del = async () => {
     if (!work) return;
-    const ok = await ask({ title: 'Apagar a obra publicada?', message: 'A página da obra, as partes publicadas, os comentários e os seguidores somem. Seus textos no Notebook continuam.', confirmLabel: 'Apagar', danger: true });
+    const ok = await ask({ title: 'Apagar a obra publicada?', message: 'A página da obra, as partes publicadas, os comentários e os seguidores somem. Seus textos no Sonnet continuam.', confirmLabel: 'Apagar', danger: true });
     if (!ok) return;
     try {
       await call({ action: 'delete', workId: work.id });

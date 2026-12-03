@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
   } = await supabase.auth.getUser();
   if (!user) return err('Entre na sua conta.', 401);
   const { data: allowed } = await supabase.rpc('notebook_has_access');
-  if (!allowed) return err('O Notebook não está liberado para esta conta.', 403);
+  if (!allowed) return err('O Sonnet não está liberado para esta conta.', 403);
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
 
   if (body.action === 'save') {

@@ -1,3 +1,4 @@
+import { shortText } from '@/lib/push/payload';
 import { NextResponse } from 'next/server';
 import { siteUrl } from '@/lib/account/mailer';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -583,10 +584,12 @@ async function triggerWebPushForOfficialUpdate(
               keys: { p256dh: sub.p256dh, auth: sub.auth },
             },
             JSON.stringify({
-              title,
-              body: message.slice(0, 160),
+              title: shortText(String(title), 60),
+              body: shortText(String(message), 120),
               url: '/atualizacoes',
               tag: 'insight-official-update',
+              timestamp: Date.now(),
+              actions: [{ action: 'open', title: 'Ver novidades' }],
             })
           );
         } catch (err: any) {

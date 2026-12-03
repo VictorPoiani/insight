@@ -1,3 +1,4 @@
+import { newPostPayload, shortText } from '@/lib/push/payload';
 import { NextRequest, NextResponse } from 'next/server';
 import { setVapidDetails, sendNotification } from 'web-push';
 import { createClient } from '@supabase/supabase-js';
@@ -183,15 +184,14 @@ export async function POST(req: NextRequest) {
       const admin = createAdminClient();
       const { data: post } = await admin
         .from('posts')
-        .select('id, profile_id, author_id, content, visibility, is_draft, moderation_status, is_nsfw')
+        .select('id, profile_id, author_id, content, blocks, image_url, created_at, visibility, is_draft, moderation_status, is_nsfw')
         .eq('id', postId)
         .maybeSingle();
       // só conteúdo aprovado pela moderação gera aviso; +18 vai sem o texto
       if (!post || post.visibility === 'private' || post.is_draft || post.moderation_status !== 'approved') return NextResponse.json({ sent: 0 });
-      if (post.is_nsfw) post.content = '[Conteúdo +18]';
       const { data: author } = await admin
         .from('profiles')
-        .select('id, user_id, display_name, full_name, username')
+        .select('id, user_id, display_name, full_name, username, avatar_url')
         .eq('id', post.profile_id || post.author_id)
         .maybeSingle();
       if (!author || (author.user_id !== caller.id && author.id !== caller.id)) {
@@ -214,7 +214,7 @@ export async function POST(req: NextRequest) {
         .select('endpoint, p256dh, auth, notify_mode')
         .in('profile_id', followerIds);
 
-      const name = author.display_name || author.full_name || author.username;
+      const payload = JSON.stringify(newPostPayload(post, author));
       let sent = 0;
       await Promise.allSettled(
         (subs || [])
@@ -223,12 +223,7 @@ export async function POST(req: NextRequest) {
             try {
               await sendNotification(
                 { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-                JSON.stringify({
-                  title: `${name} publicou um novo insight`,
-                  body: String(post.content || '').slice(0, 160),
-                  url: `/post/${post.id}`,
-                  tag: `insight-post-${post.id}`,
-                })
+                payload
               );
               sent++;
             } catch (err: any) {
@@ -261,7 +256,17 @@ export async function POST(req: NextRequest) {
         url = '/',
         tags = [],
         isOfficialUpdate = false,
+        image,
       } = body;
+      const broadcastPayload = JSON.stringify({
+        title: shortText(String(title), 60),
+        body: shortText(String(message), 120),
+        url,
+        tag: isOfficialUpdate ? 'insight-official-update' : 'insight-post',
+        image: typeof image === 'string' && /^https:\/\//.test(image) ? image : undefined,
+        timestamp: Date.now(),
+        actions: [{ action: 'open', title: isOfficialUpdate ? 'Ver novidades' : 'Abrir' }],
+      });
 
       const { data: subs, error } = await supabase
         .from('push_subscriptions')
@@ -308,12 +313,7 @@ export async function POST(req: NextRequest) {
                   auth: sub.auth,
                 },
               },
-              JSON.stringify({
-                title,
-                body: message.slice(0, 160),
-                url,
-                tag: isOfficialUpdate ? 'insight-official-update' : 'insight-post',
-              })
+              broadcastPayload
             );
             sentCount++;
           } catch (err: any) {

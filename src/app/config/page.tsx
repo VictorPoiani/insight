@@ -1,6 +1,7 @@
 'use client';
 
 import { isPasswordLeaked, LEAKED_PASSWORD_MESSAGE } from '@/lib/account/pwnedPassword';
+import { repairPushSubscription } from '@/lib/push/repair';
 import { SignupSwitch } from '@/components/account/SignupSwitch';
 import { NotebookCodesPanel } from '@/components/notebook/NotebookCodesPanel';
 import { BlockedAccounts } from '@/components/account/BlockedAccounts';
@@ -371,7 +372,7 @@ export default function ConfigPage() {
       setPushSupported(true);
       navigator.serviceWorker
         .register('/sw.js')
-        .then((reg) => reg.pushManager.getSubscription())
+        .then((reg) => repairPushSubscription(reg))
         .then((sub) => setPushSubscribed(Boolean(sub)))
         .catch(() => {});
     }

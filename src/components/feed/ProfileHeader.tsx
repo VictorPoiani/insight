@@ -1,6 +1,7 @@
 'use client';
 
 import { notify } from '@/lib/ui/feedback';
+import { repairPushSubscription } from '@/lib/push/repair';
 import { usePresence, lastSeenLabel } from '@/components/presence/PresenceProvider';
 import { ShareProfileModal } from '@/components/feed/SharePostModal';
 import { FollowListModal, type FollowTab } from '@/components/feed/FollowListModal';
@@ -703,7 +704,7 @@ export function ProfileHeader({
       setPushSupported(true);
       navigator.serviceWorker
         .register('/sw.js')
-        .then((reg) => reg.pushManager.getSubscription())
+        .then((reg) => repairPushSubscription(reg))
         .then((sub) => {
           setPushSubscribed(Boolean(sub));
         })

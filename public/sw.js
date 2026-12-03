@@ -1,3 +1,7 @@
+// Insight* — service worker de notificações (estilo rede social)
+const LOGO = '/assets/net/logo.png';
+const BADGE = '/assets/net/push-badge.png';
+
 self.addEventListener('install', () => {
   self.skipWaiting();
 });
@@ -13,23 +17,21 @@ self.addEventListener('push', (event) => {
   try {
     payload = event.data.json();
   } catch {
-    payload = {
-      title: 'Insight* — Nova Atualização',
-      body: event.data.text(),
-      url: '/',
-    };
+    payload = { title: 'Insight*', body: event.data.text(), url: '/' };
   }
 
-  const title = payload.title || 'Insight* — Victor Poiani';
+  const title = payload.title || 'Insight*';
   const options = {
-    body: payload.body || 'Um novo insight acabou de ser publicado.',
-    icon: payload.icon || '/assets/net/logo.png',
-    badge: payload.badge || '/assets/net/logo.png',
+    // balão: só o essencial; ao expandir aparece a imagem grande
+    body: payload.body || 'Tem novidade no Insight*.',
+    icon: payload.icon || LOGO, // foto de quem gerou a notificação
+    badge: BADGE, // ícone monocromático da barra de status (Android)
+    image: payload.image || undefined, // imagem grande ao expandir
     tag: payload.tag || 'insight-notification',
     renotify: true,
-    data: {
-      url: payload.url || '/',
-    },
+    timestamp: payload.timestamp || Date.now(),
+    actions: Array.isArray(payload.actions) ? payload.actions.slice(0, 2) : [],
+    data: { url: payload.url || '/' },
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
@@ -37,7 +39,9 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || '/';
+  let targetUrl = event.notification.data?.url || '/';
+  // "Responder" abre o post já no campo de resposta
+  if (event.action === 'reply' && targetUrl.startsWith('/post/')) targetUrl += '#responder';
 
   event.waitUntil(
     self.clients

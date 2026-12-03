@@ -15,6 +15,10 @@
     {
       "path": "/api/notebook/purge",
       "schedule": "11 6 * * *"
+    },
+    {
+      "path": "/api/admin/backup",
+      "schedule": "13 6 * * 0"
     }
   ],
   "headers": [

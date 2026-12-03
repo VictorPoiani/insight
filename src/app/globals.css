@@ -228,13 +228,14 @@ body {
 
 /* Impede o zoom automático do iOS Safari ao focar em inputs < 16px */
 @media (max-width: 767px) {
-  input[type="text"],
+  input[type="text"]:not([data-big-text]),
   input[type="email"],
   input[type="password"],
   input[type="search"],
   input[type="number"],
-  textarea,
+  textarea:not([data-big-text]),
   select {
+    /* campos com letra maior que 16px (títulos) marcam data-big-text */
     font-size: 16px !important;
   }
 }

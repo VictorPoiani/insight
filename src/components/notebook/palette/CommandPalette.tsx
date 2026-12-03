@@ -8,6 +8,7 @@ import { entryLook, type NotebookEntry } from '@/lib/notebook/entries';
 import { fuzzyScore } from '../Pickers';
 import { itemIcon } from '../FileExplorer';
 import { EntryAvatar } from '../entries/MentionViews';
+import { findInNote } from '../ai/WritingAi';
 
 /** Uma ação disponível na paleta (Ctrl+K, depois ">"). */
 export interface PaletteCommand {
@@ -30,6 +31,7 @@ export type PaletteMode = '' | '>' | '+' | '#';
 
 type Row =
   | { kind: 'note'; item: NotebookItem; group: string }
+  | { kind: 'text'; item: NotebookItem; snippet: string; group: string }
   | { kind: 'entry'; entry: NotebookEntry; group: string }
   | { kind: 'cmd'; cmd: PaletteCommand; group: string }
   | { kind: 'heading'; h: PaletteHeading; group: string }
@@ -93,6 +95,30 @@ export function CommandPalette({
   const mode: PaletteMode = PREFIX[q[0]] ?? '';
   const term = (mode ? q.slice(1) : q).trim();
 
+  // busca dentro do texto das notas (no servidor), com calma enquanto digita
+  const [textHits, setTextHits] = useState<{ id: string; snippet: string }[]>([]);
+  const [searching, setSearching] = useState(false);
+  const searchContent = api.searchContent;
+  useEffect(() => {
+    if (mode || term.length < 3) {
+      setTextHits([]);
+      setSearching(false);
+      return;
+    }
+    let alive = true;
+    setSearching(true);
+    const t = window.setTimeout(async () => {
+      const hits = await searchContent(term).catch(() => []);
+      if (!alive) return;
+      setTextHits(hits);
+      setSearching(false);
+    }, 280);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, [mode, term, searchContent]);
+
   const rows = useMemo<Row[]>(() => {
     const live = Object.values(api.items).filter((i) => !i.archived_at);
     const ents = Object.values(entries);
@@ -139,6 +165,11 @@ export function CommandPalette({
       .sort((a, b) => b.s - a.s)
       .slice(0, 5)
       .forEach((r) => out.push({ kind: 'entry', entry: r.e, group: 'Menções' }));
+    const shown = new Set(out.filter((r) => r.kind === 'note').map((r) => (r as { item: NotebookItem }).item.id));
+    textHits
+      .filter((h) => api.items[h.id] && !api.items[h.id].archived_at && h.snippet)
+      .slice(0, 8)
+      .forEach((h) => out.push({ kind: 'text', item: api.items[h.id], snippet: h.snippet, group: shown.has(h.id) ? 'No texto (também no título)' : 'No texto' }));
     commands
       .map((c) => ({ c, s: scoreCmd(c) }))
       .filter((r) => r.s > 20)
@@ -147,7 +178,7 @@ export function CommandPalette({
       .forEach((r) => out.push({ kind: 'cmd', cmd: r.c, group: 'Ações' }));
     if (!live.some((i) => norm(i.title) === t)) out.push({ kind: 'create', title: term, group: 'Criar' });
     return out;
-  }, [api.items, entries, commands, heads, recent, mode, term]);
+  }, [api.items, entries, commands, heads, recent, mode, term, textHits]);
 
   useEffect(() => setSel(0), [q]);
   useEffect(() => {
@@ -160,6 +191,12 @@ export function CommandPalette({
     const aside = asideKey || asideDefault;
     onClose();
     if (r.kind === 'note') onOpen(r.item.id, aside);
+    else if (r.kind === 'text') {
+      onOpen(r.item.id, aside);
+      // leva o cursor até a palavra encontrada quando o editor abrir
+      const word = (r.snippet.match(/<<(.+?)>>/)?.[1] || term).trim();
+      if (!aside) [450, 1100].forEach((ms) => window.setTimeout(() => findInNote(r.item.id, word), ms));
+    }
     else if (r.kind === 'entry') onEntry(r.entry, aside);
     else if (r.kind === 'cmd') r.cmd.run();
     else if (r.kind === 'heading') r.h.go();
@@ -177,7 +214,7 @@ export function CommandPalette({
             : 'Esta nota ainda não tem títulos'
           : asideDefault
             ? 'Escolha a nota ou menção para abrir ao lado…'
-            : 'Buscar notas, menções e ações…';
+            : 'Buscar notas, texto, menções e ações…';
 
   let lastGroup = '';
   return (
@@ -228,7 +265,7 @@ export function CommandPalette({
                 >
                   <RowView r={r} items={api.items} />
                   {i === sel &&
-                    (r.kind === 'note' || r.kind === 'entry' ? (
+                    (r.kind === 'note' || r.kind === 'text' || r.kind === 'entry' ? (
                       <span className="flex items-center gap-1 text-[10px] text-[var(--nb-ink-3)] shrink-0">
                         <CornerDownLeft className="w-3 h-3" />
                         {asideDefault ? 'ao lado' : 'abrir'}
@@ -240,7 +277,8 @@ export function CommandPalette({
               </div>
             );
           })}
-          {!rows.length && (
+          {searching && <p className="px-4 py-2 text-[11px] text-[var(--nb-ink-3)]">Procurando no texto das notas…</p>}
+          {!rows.length && !searching && (
             <p className="px-4 py-8 text-center text-sm text-[var(--nb-ink-3)]">
               {mode === '#' ? 'Use títulos no texto para navegar por aqui.' : mode === '+' ? 'Nenhuma menção encontrada.' : 'Nada encontrado.'}
             </p>
@@ -278,6 +316,20 @@ function RowView({ r, items }: { r: Row; items: Record<string, NotebookItem> }) 
         <span className="flex-1 min-w-0">
           <span className="block truncate text-sm font-medium">{r.item.title}</span>
           {r.item.parent_id && <span className="block truncate text-[11px] text-[var(--nb-ink-3)]">{pathOf(items, r.item)}</span>}
+        </span>
+      </>
+    );
+  if (r.kind === 'text')
+    return (
+      <>
+        <span className="w-5 text-center">{itemIcon(r.item)}</span>
+        <span className="flex-1 min-w-0">
+          <span className="block truncate text-sm font-medium">{r.item.title}</span>
+          <span className="nb-palette-snip">
+            {r.snippet.split(/(<<.+?>>)/g).map((part, i) =>
+              part.startsWith('<<') ? <mark key={i}>{part.slice(2, -2)}</mark> : <span key={i}>{part.replace(/<<|>>/g, '')}</span>
+            )}
+          </span>
         </span>
       </>
     );

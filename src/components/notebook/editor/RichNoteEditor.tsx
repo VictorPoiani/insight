@@ -43,6 +43,7 @@ import {
   Table2,
   Trash2,
   Undo2,
+  Volume2,
   X,
 } from 'lucide-react';
 import { uploadMediaToInsight } from '@/lib/mediaCompressor';
@@ -57,6 +58,8 @@ import { useEditorTick } from './useEditorTick';
 import { useNotebookLinks, type NotebookLinks } from './linkContext';
 import { MENTION_TRIGGER } from '@/lib/notebook/copy';
 import { entryLook } from '@/lib/notebook/entries';
+import { RewriteButton, WritingAiHost } from '../ai/WritingAi';
+import { openReadAloud } from '../ai/ReadAloud';
 
 export interface RichNoteEditorProps {
   item: NotebookItem;
@@ -585,6 +588,7 @@ export function RichNoteEditor({ item, titles, titleExists, onChange, onOpenLink
       </BubbleMenu>
 
       <EditorContent editor={editor} />
+      <WritingAiHost editor={editor} itemId={item.id} />
 
       {menu && menu.items.length > 0 && <SuggestMenu menu={menu} onHover={(i) => setMenu.current({ ...menu, index: i })} />}
     </div>
@@ -709,6 +713,9 @@ function Toolbar({ editor, uploading, onImage, onAddProp }: { editor: Editor; up
       <Btn label="Ligar a outra nota ([[)" onClick={() => c().insertContent('[[').run()}>
         <Glyph name="mindmap" className="text-[16px]" />
       </Btn>
+      <Btn label="Ouvir o texto em voz alta" onClick={() => openReadAloud(editor)}>
+        <Volume2 />
+      </Btn>
       <span className="flex-1" />
       <Btn label="Adicionar propriedade" onClick={onAddProp}>
         <Plus />
@@ -823,6 +830,8 @@ function SelectionMenu({ editor }: { editor: Editor }) {
 
   return (
     <div className="nb-rich-bubble">
+      {/* no celular a barra de cima já tem a formatação */}
+      <span className="nb-bubble-fmt">
       <Btn label="Negrito" active={editor.isActive('bold')} onClick={() => c().toggleBold().run()}>
         <Bold />
       </Btn>
@@ -839,6 +848,7 @@ function SelectionMenu({ editor }: { editor: Editor }) {
         <Code />
       </Btn>
       <Sep />
+      </span>
       <Btn
         label="Link (endereço)"
         active={editor.isActive('link')}
@@ -862,6 +872,8 @@ function SelectionMenu({ editor }: { editor: Editor }) {
       </Btn>
       <Sep />
       <EntryLinkButtons editor={editor} />
+      <Sep />
+      <RewriteButton editor={editor} />
     </div>
   );
 }

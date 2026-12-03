@@ -8,6 +8,7 @@ import { codexData, type CodexCategory, type CodexData, type CodexValue } from '
 import type { NotebookEntry } from '@/lib/notebook/entries';
 import { useWorld } from './WorldContext';
 import { Infobox } from './Infobox';
+import { TemplateGuide } from './Templates';
 import { EntryAppearances } from '../entries/MentionContext';
 import { useNotebookMenu } from '../menu/ContextMenu';
 import { itemIcon } from '../FileExplorer';
@@ -272,6 +273,7 @@ export function CodexArticle({
               if (e) w.readMore(e);
             }}
           />
+          <TemplateGuide templateId={cx.template} />
           {inWorld.length > 0 && (
             <div className="nb-art-inworld">
               <p className="nb-world-kicker mb-1.5">No mundo</p>

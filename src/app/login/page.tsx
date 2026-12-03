@@ -1,5 +1,6 @@
 'use client';
 
+import { isPasswordLeaked, LEAKED_PASSWORD_MESSAGE } from '@/lib/account/pwnedPassword';
 import { Turnstile, TURNSTILE_SITE_KEY } from '@/components/account/Turnstile';
 import { safeNext } from '@/lib/account/loginRedirect';
 import { useState, useEffect } from 'react';
@@ -377,6 +378,10 @@ export default function LoginPage() {
     }
     if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
       setError('Use letras e números na senha.');
+      return;
+    }
+    if (await isPasswordLeaked(password)) {
+      setError(LEAKED_PASSWORD_MESSAGE);
       return;
     }
 

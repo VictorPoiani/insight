@@ -1,5 +1,6 @@
 'use client';
 
+import { isPasswordLeaked, LEAKED_PASSWORD_MESSAGE } from '@/lib/account/pwnedPassword';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -39,6 +40,11 @@ function ResetPassword() {
       return;
     }
     setSaving(true);
+    if (await isPasswordLeaked(pw)) {
+      setSaving(false);
+      setError(LEAKED_PASSWORD_MESSAGE);
+      return;
+    }
     const { error: err } = await supabase.auth.updateUser({ password: pw });
     if (!err) await supabase.auth.signOut({ scope: 'others' }).catch(() => {});
     setSaving(false);

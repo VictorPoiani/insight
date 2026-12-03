@@ -1,5 +1,6 @@
 'use client';
 
+import { isPasswordLeaked, LEAKED_PASSWORD_MESSAGE } from '@/lib/account/pwnedPassword';
 import { SignupSwitch } from '@/components/account/SignupSwitch';
 import { BlockedAccounts } from '@/components/account/BlockedAccounts';
 import { askText } from '@/lib/ui/feedback';
@@ -559,6 +560,10 @@ export default function ConfigPage() {
     }
     if (!currentPassword) {
       setPasswordMsg({ type: 'error', text: 'Digite sua senha atual.' });
+      return;
+    }
+    if (await isPasswordLeaked(newPassword)) {
+      setPasswordMsg({ type: 'error', text: LEAKED_PASSWORD_MESSAGE });
       return;
     }
 

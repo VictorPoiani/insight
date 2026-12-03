@@ -107,7 +107,8 @@ export function ReplacePanel({ api, entriesApi, projectId, onOpen }: { api: Note
     setBusy('Procurando…');
     setUndo(null);
     const re = regex();
-    const like = `%${find.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+    // padrão LIKE entre aspas: vírgulas e parênteses do texto não viram filtros extras
+    const like = `"%${find.replace(/[%_\\]/g, (c) => `\\${c}`).replace(/["\\]/g, (c) => `\\${c}`)}%"`;
     const out: Doc[] = [];
     // notas e capítulos (a versão local vence, se houver edição ainda não enviada)
     const { data } = await supabase

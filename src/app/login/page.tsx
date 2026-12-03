@@ -28,18 +28,6 @@ import {
 // CONTROLE DO BETA FECHADO: Mude para false quando sair do Closed Beta
 // ============================================================================
 
-const FOUNDER_AUTH_EMAIL = 'victorhugopoiani12@gmail.com';
-const FOUNDER_ALIASES = new Set([
-  'victorhugopoiani12@gmail.com',
-  'victorpoiani12@gmail.com',
-  '@victorpoiani12@gmail.com',
-  '@victorhugopoiani12@gmail.com',
-  'victorpoiani',
-  '@victorpoiani',
-  'victor poiani',
-  '@victor poiani',
-]);
-
 const RESERVED_USERNAMES = new Set([
   'admin',
   'insight',
@@ -412,23 +400,43 @@ export default function LoginPage() {
     try {
       let targetEmail = email.trim().toLowerCase();
 
-      if (
-        FOUNDER_ALIASES.has(targetEmail) ||
-        FOUNDER_ALIASES.has(targetEmail.replace(/^@+/, ''))
-      ) {
-        targetEmail = FOUNDER_AUTH_EMAIL;
-      } else if (targetEmail.startsWith('@') && targetEmail.includes('@', 1)) {
+      if (targetEmail.startsWith('@') && targetEmail.includes('@', 1)) {
         targetEmail = targetEmail.replace(/^@+/, '');
       }
 
       await supabase.auth.signOut().catch(() => {});
 
       if (captchaMissing) throw new Error('Confirme a verificação anti-robô para entrar.');
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({
-        email: targetEmail,
-        password: password.trim(),
-        options: captchaToken ? { captchaToken } : undefined,
-      });
+
+      // apelidos de login da equipe: resolvidos e autenticados só no servidor
+      const aliasRes = await fetch('/api/account/alias-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: targetEmail, password: password.trim(), captchaToken }),
+      })
+        .then((r) => r.json())
+        .catch(() => null);
+      let data: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>['data'];
+      let signInError: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>['error'];
+      if (aliasRes?.alias) {
+        if (TURNSTILE_SITE_KEY) renewCaptcha();
+        if (aliasRes.error || !aliasRes.access_token) throw new Error(aliasRes.error || 'E-mail ou senha incorretos.');
+        const set = await supabase.auth.setSession({
+          access_token: aliasRes.access_token,
+          refresh_token: aliasRes.refresh_token,
+        });
+        if (set.error || !set.data.user) throw new Error('Não foi possível entrar. Tente novamente.');
+        data = { user: set.data.user, session: set.data.session! } as typeof data;
+        signInError = null;
+      } else {
+        const res = await supabase.auth.signInWithPassword({
+          email: targetEmail,
+          password: password.trim(),
+          options: captchaToken ? { captchaToken } : undefined,
+        });
+        data = res.data;
+        signInError = res.error;
+      }
       if (TURNSTILE_SITE_KEY) renewCaptcha();
 
       let finalData = data;

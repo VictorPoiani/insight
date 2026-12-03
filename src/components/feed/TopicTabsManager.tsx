@@ -21,34 +21,7 @@ import {
   TopicTemplateType,
   TopicWorkspaceData,
 } from '@/types/database';
-import {
-  Plus,
-  X,
-  Trash2,
-  Hash,
-  ImagePlus,
-  Check,
-  Lock,
-  Globe,
-  ChevronDown,
-  Search,
-  FileText,
-  Table2,
-  ArrowUpRight,
-  Shapes,
-  Target,
-  Activity,
-  CheckCircle2,
-  Compass,
-  Network,
-  Apple,
-  Calendar,
-  ArrowLeft,
-  Code2,
-  Layers,
-  Database,
-  BookOpen,
-} from 'lucide-react';
+import { Plus, X, Trash2, Hash, ImagePlus, Check, Lock, Globe, ChevronDown, Search, FileText, Table2, ArrowUpRight, Shapes, Target, Activity, CheckCircle2, Compass, Network, Apple, Calendar, ArrowLeft, Code2, Layers, Database, BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
 import { NOTEBOOK_NAME } from '@/lib/notebook/copy';
 
 const DEFAULT_FOUNDER_PROFILE_ID = '96d271a9-9102-49b1-b593-9279c5dfe3f4';
@@ -744,10 +717,59 @@ export function TopicTabsManager({
     }
   }
 
+  // barra de abas: sem barra de rolagem, com setas laterais quando há mais abas
+  const tabStripRef = useRef<HTMLDivElement>(null);
+  const [tabScroll, setTabScroll] = useState({ left: false, right: false });
+  const updateTabScroll = useCallback(() => {
+    const el = tabStripRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 4;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setTabScroll((p) => (p.left === left && p.right === right ? p : { left, right }));
+  }, []);
+  useEffect(() => {
+    updateTabScroll();
+    const el = tabStripRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateTabScroll);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [updateTabScroll]);
+  const scrollTabs = (dir: 1 | -1) => {
+    const el = tabStripRef.current;
+    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: 'smooth' });
+  };
+
   return (
     <div className="border-b border-border bg-background">
       {/* 1. Barra de Abas Horizontais com Animação do Asterisco (*) */}
-      <div className="flex items-center justify-between px-4 sm:px-6 overflow-x-auto no-scrollbar">
+      <div className="relative">
+      {tabScroll.left && (
+        <button
+          type="button"
+          onClick={() => scrollTabs(-1)}
+          aria-label="Ver abas anteriores"
+          className="absolute left-0 inset-y-0 z-10 w-10 flex items-center justify-start pl-1.5 bg-gradient-to-r from-background via-background/90 to-transparent text-secondary hover:text-accent"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+      )}
+      {tabScroll.right && (
+        <button
+          type="button"
+          onClick={() => scrollTabs(1)}
+          aria-label="Ver mais abas"
+          className="absolute right-0 inset-y-0 z-10 w-10 flex items-center justify-end pr-1.5 bg-gradient-to-l from-background via-background/90 to-transparent text-secondary hover:text-accent"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
+      )}
+      <div
+        ref={tabStripRef}
+        onScroll={updateTabScroll}
+        className="flex items-center justify-between px-4 sm:px-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         <div className="flex items-center gap-5 sm:gap-7 min-w-max">
           {allTabs.map((tab) => {
             const isActive = tab.id === currentTab.id;
@@ -851,6 +873,7 @@ export function TopicTabsManager({
             </button>
           )}
         </div>
+      </div>
       </div>
 
       {/* Modal de Criação de Página / Workspace */}

@@ -32,6 +32,7 @@ import {
   FilePlus2,
   FolderPlus,
   Lock,
+  KeyRound,
   Sparkles,
   PenLine,
   Brain,
@@ -212,6 +213,7 @@ function NotebookLocked({ anon }: { anon: boolean }) {
           Um espaço livre de criação dentro do Insight: escreva, organize, conecte ideias e publique quando estiver pronto.
           {anon ? ' Entre na sua conta para acompanhar a liberação.' : ' Estamos em testes fechados — logo chega para você.'}
         </p>
+        {!anon && <NotebookCodeForm />}
         <div className="mt-10 grid sm:grid-cols-3 gap-3 max-w-3xl w-full">
           {features.map((f) => (
             <div key={f.t} className="text-left p-4 rounded-2xl bg-[var(--nb-pane)]/80 border border-[var(--nb-line)] backdrop-blur">
@@ -233,6 +235,65 @@ function NotebookLocked({ anon }: { anon: boolean }) {
         </div>
       </div>
     </div>
+  );
+}
+
+const CODE_ERRORS: Record<string, string> = {
+  invalid: 'Código inválido. Confira e tente de novo.',
+  expired: 'Este código expirou.',
+  exhausted: 'Este código já foi usado.',
+  rate_limited: 'Muitas tentativas. Aguarde um pouco e tente de novo.',
+  auth: 'Entre na sua conta para usar um código.',
+};
+
+/** Resgate de código de acesso antecipado. */
+function NotebookCodeForm() {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const c = code.trim();
+    if (!c || busy) return;
+    setBusy(true);
+    setError(null);
+    const { data, error: err } = await createClient().rpc('redeem_notebook_code', { p_code: c });
+    if (!err && data === 'ok') {
+      notify('Acesso liberado! Bem-vindo ao ' + NOTEBOOK_NAME + '.');
+      window.location.reload();
+      return;
+    }
+    setError(CODE_ERRORS[String(data)] || 'Não foi possível validar o código.');
+    setBusy(false);
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-8 w-full max-w-sm">
+      <p className="text-[13px] font-semibold text-[var(--nb-ink-2)]">Recebeu um código de acesso antecipado?</p>
+      <div className="mt-2 flex gap-2">
+        <div className="relative flex-1">
+          <KeyRound className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--nb-ink-3)] pointer-events-none" />
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            placeholder="NB-XXXXXXXX"
+            maxLength={20}
+            autoComplete="off"
+            spellCheck={false}
+            className="w-full h-10 pl-9 pr-3 rounded-xl bg-[var(--nb-pane)] border border-[var(--nb-line)] font-mono text-sm tracking-wider focus:outline-none focus:border-[var(--nb-hl)]"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={busy || !code.trim()}
+          className="h-10 px-4 rounded-xl bg-[var(--nb-hl)] text-white text-sm font-bold disabled:opacity-50"
+        >
+          {busy ? 'Validando…' : 'Liberar'}
+        </button>
+      </div>
+      {error && <p className="mt-2 text-[12px] text-red-400">{error}</p>}
+    </form>
   );
 }
 

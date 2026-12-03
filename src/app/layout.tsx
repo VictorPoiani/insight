@@ -2,6 +2,7 @@ import { publicSiteUrl } from '@/lib/publicSiteUrl';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { MentionAutocomplete } from '@/components/mentions/MentionAutocomplete';
+import { ModalScrollLock } from '@/components/layout/ModalScrollLock';
 import { GlobalShortcuts } from '@/components/layout/GlobalShortcuts';
 import { QuickCapture } from '@/components/notebook/QuickCapture';
 import type { Metadata, Viewport } from 'next';
@@ -134,6 +135,7 @@ export default function RootLayout({
         <GlobalShortcuts />
         <QuickCapture />
         <MentionAutocomplete />
+        <ModalScrollLock />
 
         <AppShell>{children}</AppShell>
       </body>

@@ -292,6 +292,8 @@ interface TopicTabsManagerProps {
   onSelectTab: (tab: FeedTabItem) => void;
   isAdmin: boolean;
   profileId?: string;
+  /** abas especiais do perfil (ex.: vitrine de obras), logo após as padrão */
+  extraTabs?: FeedTabItem[];
 }
 
 export function TopicTabsManager({
@@ -299,6 +301,7 @@ export function TopicTabsManager({
   onSelectTab,
   isAdmin,
   profileId,
+  extraTabs,
 }: TopicTabsManagerProps) {
   const params = useParams();
   const pathname = usePathname();
@@ -412,6 +415,7 @@ export function TopicTabsManager({
 
   const allTabs: FeedTabItem[] = [
     ...baseDefaultTabs,
+    ...(extraTabs || []),
     ...visibleCustomTopics.map((ct) => {
       const meta = extractTopicMetadata(ct);
       return {

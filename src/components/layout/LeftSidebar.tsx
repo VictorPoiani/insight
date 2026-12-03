@@ -20,6 +20,7 @@ import {
   User,
   Zap,
   ShieldCheck,
+  BookOpen,
 } from 'lucide-react';
 import { CosmeticAvatar } from '@/components/nitro/Cosmetics';
 import type { NitroCosmetics } from '@/lib/nitro/catalog';
@@ -32,6 +33,7 @@ type NavItem = { name: string; href: string; icon: typeof House; showBadge?: boo
 const HOME_ITEM: NavItem = { name: 'Início', href: '/', icon: House };
 const MAIN_ITEMS: NavItem[] = [
   { name: 'Notificações', href: '/notificacoes', icon: Bell, showBadge: true },
+  { name: 'Leituras', href: '/leituras', icon: BookOpen },
   { name: 'Apoie', href: '/apoie', icon: Heart },
   { name: 'Configurações', href: '/config', icon: Settings },
 ];

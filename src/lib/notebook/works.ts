@@ -1,0 +1,89 @@
+/**
+ * Obras publicadas no Insight: livros, poesia, contos e o resto no MESMO
+ * formato (capa, sinopse, índice e partes). Tipos e rótulos usados pelo
+ * Notebook, pelas páginas públicas e pelo perfil.
+ */
+import type { NotebookItem, NotebookTemplate } from './types';
+
+export type WorkKind = 'livro' | 'poesia' | 'contos' | 'cronicas' | 'artigos' | 'roteiro' | 'outro';
+export type WorkStatus = 'andamento' | 'completo' | 'pausa';
+
+export const WORK_KINDS: { id: WorkKind; label: string; part: string; parts: string }[] = [
+  { id: 'livro', label: 'Livro', part: 'capítulo', parts: 'capítulos' },
+  { id: 'poesia', label: 'Poesia', part: 'poema', parts: 'poemas' },
+  { id: 'contos', label: 'Contos', part: 'conto', parts: 'contos' },
+  { id: 'cronicas', label: 'Crônicas', part: 'crônica', parts: 'crônicas' },
+  { id: 'artigos', label: 'Artigos', part: 'artigo', parts: 'artigos' },
+  { id: 'roteiro', label: 'Roteiro', part: 'cena', parts: 'cenas' },
+  { id: 'outro', label: 'Outro', part: 'parte', parts: 'partes' },
+];
+export const WORK_STATUS: { id: WorkStatus; label: string }[] = [
+  { id: 'andamento', label: 'Em andamento' },
+  { id: 'completo', label: 'Completo' },
+  { id: 'pausa', label: 'Em pausa' },
+];
+
+export const kindDef = (k: string | null | undefined) => WORK_KINDS.find((x) => x.id === k) || WORK_KINDS[WORK_KINDS.length - 1];
+export const statusLabel = (s: string | null | undefined) => WORK_STATUS.find((x) => x.id === s)?.label || 'Em andamento';
+
+/** modelos de texto que viram parte de uma obra */
+export const PART_TEMPLATES: NotebookTemplate[] = ['chapter', 'poem', 'markdown', 'screenplay', 'article', 'journal'];
+
+export interface Work {
+  id: string;
+  profile_id: string;
+  item_id: string | null;
+  title: string;
+  kind: WorkKind;
+  synopsis: string;
+  cover_url: string | null;
+  cover_color: string | null;
+  genre: string;
+  status: WorkStatus;
+  to_feed: boolean;
+  is_public: boolean;
+  followers_count: number;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkPart {
+  id: string;
+  work_id: string;
+  item_id: string | null;
+  position: number;
+  title: string;
+  words: number;
+  published_at: string | null;
+  released_at: string | null;
+  post_id: string | null;
+  source_updated_at: string | null;
+  updated_at: string;
+}
+
+export const WORK_COLUMNS = 'id, profile_id, item_id, title, kind, synopsis, cover_url, cover_color, genre, status, to_feed, is_public, followers_count, published_at, created_at, updated_at';
+export const PART_META_COLUMNS = 'id, work_id, item_id, position, title, words, published_at, released_at, post_id, source_updated_at, updated_at';
+
+/** tipo de obra sugerido pelo projeto ou pelos textos de dentro */
+export function guessKind(source: NotebookItem, projectType: string | null, parts: NotebookItem[]): WorkKind {
+  if (projectType === 'poesia' || (parts.length && parts.every((p) => p.template === 'poem'))) return 'poesia';
+  if (projectType === 'artigos' || (parts.length && parts.every((p) => p.template === 'article'))) return 'artigos';
+  if (parts.length && parts.every((p) => p.template === 'screenplay')) return 'roteiro';
+  if (source.template === 'book' || projectType === 'livro') return 'livro';
+  return 'outro';
+}
+
+/** estado de uma parte para o autor */
+export function partState(part: WorkPart | undefined, item: Pick<NotebookItem, 'updated_at'> | undefined, now = Date.now()) {
+  if (!part || !part.published_at) return 'draft' as const;
+  if (new Date(part.published_at).getTime() > now) return 'scheduled' as const;
+  if (item && part.source_updated_at && new Date(item.updated_at).getTime() > new Date(part.source_updated_at).getTime() + 1500) return 'changed' as const;
+  return 'live' as const;
+}
+
+export const readingMinutes = (words: number) => Math.max(1, Math.round(words / 220));
+
+/** links */
+export const workHref = (id: string) => `/obra/${id}`;
+export const partHref = (workId: string, partId: string) => `/obra/${workId}/${partId}`;

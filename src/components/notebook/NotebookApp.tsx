@@ -54,6 +54,8 @@ import {
   Share2,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { WorkPublisherHost, openWorkPublisher } from './publish/WorkPublisher';
+import { PART_TEMPLATES } from '@/lib/notebook/works';
 import { isNetworkError } from '@/lib/notebook/localStore';
 import { InsightAsterisk } from '@/components/brand/InsightAsterisk';
 import { PostComposer } from '@/components/feed/PostComposer';
@@ -724,6 +726,8 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
       const full = item._full ? item : await api.loadFull(item.id);
       if (!full) return;
       const book = full.parent_id && api.items[full.parent_id]?.template === 'book' ? api.items[full.parent_id] : null;
+      // capítulo de livro: sai como parte da obra (formato padrão de livro no Insight)
+      if (book && PART_TEMPLATES.includes(full.template) && full.template !== 'blocks') return openWorkPublisher(book.id, full.id);
       if (full.template === 'blocks') {
         setPublishing({ item: full, blocks: itemToPostBlocks(full, book, entriesApi.entries) });
         return;
@@ -1754,6 +1758,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
         }}
       />
       {proof && <ProofReader itemId={proof} onClose={() => setProof(null)} />}
+      <WorkPublisherHost api={api} />
       {backupOpen && <BackupDialog api={api} entries={entriesApi.entries} projectId={currentProjectId ?? null} onClose={() => setBackupOpen(false)} />}
       {libOpen && viewer.id && <AssetLibrary api={api} profileId={viewer.id} entries={entriesApi.entries} projectId={currentProjectId ?? null} onOpen={open} onClose={() => setLibOpen(false)} />}
       {trashOpen && viewer.id && (

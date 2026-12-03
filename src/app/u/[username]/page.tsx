@@ -17,6 +17,7 @@ import {
   DEFAULT_TABS,
   FeedTabItem,
 } from '@/components/feed/TopicTabsManager';
+import { SHOWCASE_TAB_ID, WorkShowcase, useShowcaseTab } from '@/components/works/WorkShowcase';
 import dynamic from 'next/dynamic';
 import { useProgressiveList } from '@/lib/useProgressiveList';
 // o editor (pesado) só é baixado por quem pode publicar neste perfil
@@ -132,6 +133,7 @@ function UserProfileContent() {
   >('all');
 
   const [isOwner, setIsOwner] = useState(false);
+  const showcase = useShowcaseTab(profile?.id, isOwner);
   const [isStaff, setIsStaff] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -484,10 +486,11 @@ function UserProfileContent() {
         onSelectTab={handleSelectTopicTab}
         isAdmin={canManageProfile}
         profileId={profile.id}
+        extraTabs={showcase.tab ? [showcase.tab] : undefined}
       />
 
       {/* 3. Filtro de Visibilidade (Todos / Públicos / Privados) para o Dono do Perfil */}
-      {canManageProfile && activeTab.id !== 'reposts' && (
+      {canManageProfile && activeTab.id !== 'reposts' && activeTab.id !== SHOWCASE_TAB_ID && (
         <div className="px-4 sm:px-6 py-2.5 border-b border-border bg-surface/30 flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-bold text-secondary uppercase tracking-wider">
             Visibilidade do Mural
@@ -556,7 +559,7 @@ function UserProfileContent() {
       )}
 
       {/* 4. Editor de Blocos (Exibido para o dono do perfil) */}
-      {canManageProfile && activeTab.id !== 'reposts' && activeTab.id !== 'midia' && (
+      {canManageProfile && activeTab.id !== 'reposts' && activeTab.id !== 'midia' && activeTab.id !== SHOWCASE_TAB_ID && (
         <PostComposer
           authorId={profile.id}
           isAdmin={canManageProfile}
@@ -566,7 +569,9 @@ function UserProfileContent() {
       )}
 
       {/* 5. Lista de Publicações com Animação do Asterisco na Troca de Aba */}
-      {activeTab.id === 'reposts' && !tabSwitching ? (
+      {activeTab.id === SHOWCASE_TAB_ID && !tabSwitching ? (
+        <WorkShowcase profileId={profile.id} isOwner={isOwner} onChanged={showcase.reload} />
+      ) : activeTab.id === 'reposts' && !tabSwitching ? (
         <ProfileReposts
           profile={profile}
           viewerIsOwner={isOwner}

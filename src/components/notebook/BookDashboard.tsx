@@ -1,5 +1,7 @@
 'use client';
 
+import { openWorkPublisher } from './publish/WorkPublisher';
+
 import { notify } from '@/lib/ui/feedback';
 import { sanitizeUserHtml } from '@/lib/security/sanitizeHtml';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -18,6 +20,7 @@ import {
   Flame,
   List,
   LayoutGrid,
+  Send,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { uploadMediaToInsight } from '@/lib/mediaCompressor';
@@ -333,6 +336,14 @@ export function BookDashboard({ book, api, onOpen, onNew, onExport, role, level 
             >
               {loadingRead ? <Loader2 className="w-4 h-4 animate-spin" /> : <BookOpenText className="w-4 h-4" />}
               Ler como livro
+            </button>
+            <button
+              type="button"
+              onClick={() => openWorkPublisher(book.id)}
+              className="flex items-center gap-2 h-10 px-4 rounded-xl border border-[var(--nb-line)] text-sm font-semibold hover:bg-[var(--nb-pane-2)]"
+            >
+              <Send className="w-4 h-4" />
+              Publicar no Insight
             </button>
             <button
               type="button"

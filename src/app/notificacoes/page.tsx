@@ -28,6 +28,7 @@ import {
   Square,
   CheckSquare,
   X,
+  BookOpen,
 } from 'lucide-react';
 import { NotificationSettings } from '@/components/notifications/NotificationSettings';
 
@@ -43,6 +44,8 @@ interface NotificationItem {
   content_preview: string | null;
   is_read: boolean;
   created_at: string;
+  url?: string | null;
+  message?: string | null;
   actor?: Profile | null;
 }
 
@@ -353,6 +356,18 @@ export default function NotificationsPage() {
           icon: FileText,
           iconClass: 'text-sky-400',
           actionText: 'publicou um novo insight',
+        };
+      case 'work_part':
+        return {
+          icon: BookOpen,
+          iconClass: 'text-accent',
+          actionText: n.message ? `publicou: ${n.message.charAt(0).toLowerCase()}${n.message.slice(1)}` : 'publicou uma nova parte de uma obra que você segue',
+        };
+      case 'work_comment':
+        return {
+          icon: MessageCircle,
+          iconClass: 'text-accent',
+          actionText: n.message ? `comentou em ${n.message}` : 'comentou em uma obra',
         };
       default:
         return {
@@ -682,7 +697,9 @@ export default function NotificationsPage() {
             const actorHandle = notif.actor?.username || 'membro';
 
             const targetHref =
-              notif.type === 'follow'
+              notif.url && /^\/[A-Za-z0-9]/.test(notif.url)
+                ? notif.url
+                : notif.type === 'follow'
                 ? `/u/${encodeURIComponent(actorHandle)}`
                 : notif.post_id
                 ? `/post/${notif.post_id}`

@@ -25,9 +25,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const isFullscreen = FULLSCREEN_ROUTES.some((route) =>
-    pathname.startsWith(route)
-  );
+  const isFullscreen =
+    FULLSCREEN_ROUTES.some((route) => pathname.startsWith(route)) ||
+    // leitor de uma parte da obra: só o texto
+    /^\/obra\/[^/]+\/[^/]+/.test(pathname);
 
   useEffect(() => {
     setMenuOpen(false);

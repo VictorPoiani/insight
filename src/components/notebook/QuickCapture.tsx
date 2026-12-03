@@ -164,7 +164,7 @@ export function QuickCapture() {
           </button>
         </div>
         {state === 'denied' ? (
-          <p className="px-4 pb-5 pt-2 text-[13px] text-zinc-400">O Notebook ainda não está liberado para a sua conta.</p>
+          <p className="px-4 pb-5 pt-2 text-[13px] text-zinc-400">O Sonnet ainda não está liberado para a sua conta.</p>
         ) : (
           <>
             <textarea

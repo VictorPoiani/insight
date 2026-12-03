@@ -179,7 +179,7 @@ function editorItems(ed: Editor, target: HTMLElement, a: GlobalMenuActions): Men
       run: () => c().insertContentAt({ from, to }, { type: 'wikiLink', attrs: { target: text.slice(0, 120) } }).run(),
     });
   }
-  if (text) items.push({ label: `Buscar “${text.slice(0, 20)}” no Notebook`, icon: ic(Search), run: () => a.search(text) }, 'sep');
+  if (text) items.push({ label: `Buscar “${text.slice(0, 20)}” no Sonnet`, icon: ic(Search), run: () => a.search(text) }, 'sep');
 
   if (ed.isEditable) {
     const transform: MenuEntry[] = [
@@ -258,7 +258,7 @@ function fieldItems(el: HTMLInputElement | HTMLTextAreaElement, a: GlobalMenuAct
       },
     },
     { label: 'Selecionar tudo', icon: ic(TextSelect), shortcut: 'Ctrl+A', run: () => (el.focus(), el.select()) },
-    ...(sel.trim() ? (['sep', { label: `Buscar “${sel.trim().slice(0, 20)}” no Notebook`, icon: ic(Search), run: () => a.search(sel.trim()) }] as MenuEntry[]) : []),
+    ...(sel.trim() ? (['sep', { label: `Buscar “${sel.trim().slice(0, 20)}” no Sonnet`, icon: ic(Search), run: () => a.search(sel.trim()) }] as MenuEntry[]) : []),
   ];
 }
 
@@ -270,7 +270,7 @@ function generalItems(a: GlobalMenuActions): MenuEntry[] {
     { label: 'Importar arquivos', icon: ic(Upload), run: a.importFiles },
     'sep',
     { label: 'Paleta de comandos', icon: ic(Command), shortcut: 'Ctrl+K', run: a.quickOpen },
-    { label: 'Buscar no Notebook', icon: ic(Search), shortcut: 'Ctrl+Shift+F', run: () => a.search('') },
+    { label: 'Buscar no Sonnet', icon: ic(Search), shortcut: 'Ctrl+Shift+F', run: () => a.search('') },
     { label: 'Sumário (menções)', icon: ic(BookMarked), run: () => a.openSummary(null) },
     { label: 'Grafo de notas', icon: ic(Network), shortcut: 'Ctrl+G', run: a.graph },
     { label: 'Início', icon: ic(Home), run: a.home },

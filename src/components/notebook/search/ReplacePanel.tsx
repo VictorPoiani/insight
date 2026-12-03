@@ -240,7 +240,7 @@ export function ReplacePanel({ api, entriesApi, projectId, onOpen }: { api: Note
           {projectId && (
             <select value={scope} onChange={(e) => (setScope(e.target.value as 'projeto' | 'tudo'), setDocs(null))} aria-label="Onde">
               <option value="projeto">Neste projeto</option>
-              <option value="tudo">Em todo o Notebook</option>
+              <option value="tudo">Em todo o Sonnet</option>
             </select>
           )}
         </div>

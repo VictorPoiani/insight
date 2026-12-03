@@ -126,7 +126,7 @@ export function WritingDesk({
                   onClick={() => setImportOpen((v) => !v)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-bold text-primary hover:border-accent"
                 >
-                  <Download className="w-3.5 h-3.5" /> Trazer do Notebook
+                  <Download className="w-3.5 h-3.5" /> Trazer do Sonnet
                 </button>
                 <Link
                   href="/notebook"

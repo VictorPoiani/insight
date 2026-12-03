@@ -14,7 +14,7 @@ export const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ['@'], label: 'Marcar alguém da comunidade' },
   { keys: ['Ctrl', 'B'], label: 'Negrito (com texto selecionado)' },
   { keys: ['Ctrl', 'I'], label: 'Itálico (com texto selecionado)' },
-  { keys: ['Ctrl', 'Alt', 'N'], label: 'Capturar uma ideia na Caixa de entrada do Notebook' },
+  { keys: ['Ctrl', 'Alt', 'N'], label: 'Capturar uma ideia na Caixa de entrada do Sonnet' },
   { keys: ['J'], label: 'Próximo Insight do feed' },
   { keys: ['K'], label: 'Insight anterior' },
   { keys: ['L'], label: 'Curtir o Insight em destaque' },

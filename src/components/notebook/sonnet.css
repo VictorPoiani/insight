@@ -1,0 +1,37 @@
+/* Marca do Sonnet: escreve o S, corre a linha do verso e pinga o ponto final. */
+.sn-mark { overflow: visible; }
+.sn-mark .sn-s,
+.sn-mark .sn-line { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.sn-mark .sn-line { opacity: 0.55; }
+.sn-mark .sn-dot { transform-box: fill-box; transform-origin: center; }
+
+/* ao passar o mouse: escreve de novo */
+.sn-host:hover .sn-hover .sn-s,
+.sn-host:focus-visible .sn-hover .sn-s { animation: sn-write 0.75s cubic-bezier(0.45, 0, 0.2, 1) both; }
+.sn-host:hover .sn-hover .sn-line,
+.sn-host:focus-visible .sn-hover .sn-line { animation: sn-write 0.35s 0.5s cubic-bezier(0.4, 0, 0.2, 1) both; }
+.sn-host:hover .sn-hover .sn-dot,
+.sn-host:focus-visible .sn-hover .sn-dot { animation: sn-drop 0.5s 0.78s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+
+/* na página do Sonnet: o ponto respira, como tinta fresca */
+.sn-host[data-active='true'] .sn-hover .sn-dot { animation: sn-ink 2.8s ease-in-out infinite; }
+
+/* abertura */
+.sn-draw .sn-s { animation: sn-write 1s 0.1s cubic-bezier(0.45, 0, 0.2, 1) both; }
+.sn-draw .sn-line { animation: sn-write 0.45s 0.95s cubic-bezier(0.4, 0, 0.2, 1) both; }
+.sn-draw .sn-dot { animation: sn-drop 0.6s 1.3s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+
+@keyframes sn-write { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes sn-drop {
+  0% { transform: translateY(-9px) scale(0.2); opacity: 0; }
+  60% { transform: translateY(0) scale(1.35); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes sn-ink { 0%, 100% { transform: none; } 50% { transform: scale(1.3); } }
+
+/* nome da marca */
+.sn-word { font-family: var(--font-literata, Georgia), Georgia, 'Times New Roman', serif; font-weight: 600; letter-spacing: 0.01em; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sn-mark .sn-s, .sn-mark .sn-line, .sn-mark .sn-dot { animation: none !important; }
+}

@@ -1195,7 +1195,7 @@ export function CanvasStudio({
       e,
       [
         { label: 'Cartão de texto aqui', icon: <StickyNote className="w-3.5 h-3.5" />, run: () => addNodes([{ id: cuid(), type: 'text', x: Math.round(x - 130), y: Math.round(y - 60), width: 260, height: 120, text: '' }], true) },
-        { label: 'Nota do Notebook…', icon: <FileText className="w-3.5 h-3.5" />, run: () => setPicker({ x, y }) },
+        { label: 'Nota do Sonnet…', icon: <FileText className="w-3.5 h-3.5" />, run: () => setPicker({ x, y }) },
         { label: 'Imagem, PDF, áudio ou vídeo…', icon: <Paperclip className="w-3.5 h-3.5" />, run: () => ((filePoint.current = [x, y]), fileRef.current?.click()) },
         ...(entriesApi && Object.keys(entries).length ? [{ label: 'Verbete do Codex…', icon: <BookMarked className="w-3.5 h-3.5" />, run: () => setEntryPicker({ x, y }) }] : []),
         { label: 'Da biblioteca de mídias…', icon: <ImagePlus className="w-3.5 h-3.5" />, run: () => setLibrary({ x, y }) },
@@ -1564,7 +1564,7 @@ export function CanvasStudio({
         >
           <StickyNote />
         </button>
-        <button type="button" title="Nota do Notebook" aria-label="Nota do Notebook" onClick={() => setPicker({ x: center()[0], y: center()[1] })}>
+        <button type="button" title="Nota do Sonnet" aria-label="Nota do Sonnet" onClick={() => setPicker({ x: center()[0], y: center()[1] })}>
           <FileText />
         </button>
         <button type="button" title="Imagem, PDF, áudio ou vídeo (sem perda de qualidade)" aria-label="Arquivo" onClick={() => ((filePoint.current = center()), fileRef.current?.click())}>

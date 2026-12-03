@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: 'Entre na sua conta.' }, { status: 401 });
     const { data: allowed } = await supabase.rpc('notebook_has_access');
-    if (!allowed) return NextResponse.json({ error: 'Sem acesso ao Notebook.' }, { status: 403 });
+    if (!allowed) return NextResponse.json({ error: 'Sem acesso ao Sonnet.' }, { status: 403 });
     if (!aiConfigured()) return NextResponse.json({ error: 'A geração com IA não está configurada.' }, { status: 503 });
 
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;

@@ -335,7 +335,7 @@ async function htmlToDocx(title: string, html: string, serif: boolean): Promise<
     }
   }
   const doc = new Document({
-    creator: 'Insight Notebook',
+    creator: 'Insight Sonnet',
     title,
     styles: { default: { document: { run: { font, size: 24 } } } },
     sections: [{ properties: {}, children }],
@@ -580,7 +580,7 @@ export async function exportAll(api: NotebookApi, entries: Record<string, Notebo
   files['insight-notebook-backup.json'] = strToU8(JSON.stringify(backup, null, 2));
   files['LEIA-ME.txt'] = strToU8(
     [
-      `Backup do Notebook do Insight${projectId ? ` — projeto “${api.items[projectId]?.title || ''}”` : ''}`,
+      `Backup do Sonnet do Insight${projectId ? ` — projeto “${api.items[projectId]?.title || ''}”` : ''}`,
       `Gerado em ${new Date().toLocaleString('pt-BR')}.`,
       '',
       '- Markdown/: notas, capítulos e fichas em Markdown (abre no Obsidian, Typora…). Canvases em .canvas (JSON Canvas).',
@@ -722,7 +722,7 @@ export async function importFiles(files: File[], parentId: string | null, api: N
         await make({ template: 'agenda', title: base, data: { agendaEvents: events } as TopicWorkspaceData });
       } else if (ext === 'json') {
         const json = JSON.parse(await f.text());
-        if (json?.format !== BACKUP_FORMAT) throw new Error('não é um backup do Notebook');
+        if (json?.format !== BACKUP_FORMAT) throw new Error('não é um backup do Sonnet');
         await restoreBackup(json, parentId, api, entriesApi, res);
       } else {
         throw new Error('formato não suportado');

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, BookMarked, FilePlus2, FolderPlus, Upload } from 'lucide-react';
+import { ArrowRight, BookMarked, FilePlus2, FolderPlus, Send, Upload } from 'lucide-react';
+import { openWorkPublisher } from '../publish/WorkPublisher';
 import { entryKind } from '@/lib/notebook/entries';
 import { useNotebookLinks } from '../editor/linkContext';
 import type { NotebookItem } from '@/lib/notebook/types';
@@ -117,6 +118,15 @@ export function ProjectHome({
             </button>
           ))}
         </div>
+        {['poesia', 'livro', 'artigos', 'livre'].includes(def.id) && (
+          <button
+            type="button"
+            onClick={() => openWorkPublisher(item.id)}
+            className="flex items-center gap-2 h-9 px-3.5 rounded-xl border border-[var(--nb-line)] text-[13px] font-semibold hover:bg-[var(--nb-pane-2)]"
+          >
+            <Send className="w-4 h-4" /> Publicar como obra no Insight
+          </button>
+        )}
         <p className="text-[12px] text-[var(--nb-ink-3)]">
           Este projeto tem um mundo próprio?{' '}
           <button type="button" onClick={() => setProject({ world: true }, 0)} className="font-semibold text-[var(--nb-ink-2)] underline underline-offset-2 hover:text-[var(--nb-ink)]">

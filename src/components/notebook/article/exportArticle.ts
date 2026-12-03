@@ -149,7 +149,7 @@ export async function exportArticleDocx(title: string, md: string, sources: Reco
   const [mt, mr, mb, ml] = spec.margins.map((c) => Math.round(c * TW));
   const pageNum = new d.Header({ children: [new P({ alignment: A.RIGHT, children: [new d.TextRun({ children: [d.PageNumber.CURRENT], size: small })] })] });
   const doc = new d.Document({
-    creator: 'Insight Notebook',
+    creator: 'Insight Sonnet',
     title,
     styles: { default: { document: { run: { font: spec.font.includes('Georgia') ? 'Georgia' : 'Times New Roman', size } } } },
     footnotes,

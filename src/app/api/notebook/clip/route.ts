@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: 'Entre na sua conta.' }, { status: 401 });
     const { data: allowed } = await supabase.rpc('notebook_has_access');
-    if (!allowed) return NextResponse.json({ error: 'Sem acesso ao Notebook.' }, { status: 403 });
+    if (!allowed) return NextResponse.json({ error: 'Sem acesso ao Sonnet.' }, { status: 403 });
 
     const raw = req.nextUrl.searchParams.get('url') || '';
     if (raw.length > 2000) throw new ClipError('Endereço longo demais.');

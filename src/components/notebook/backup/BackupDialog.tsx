@@ -35,7 +35,7 @@ export function BackupDialog({ api, entries, projectId, onClose }: { api: Notebo
   return (
     <NbPortal>
       <div className="nb-modal-back" onClick={() => !progress && onClose()}>
-        <div className="nb-modal nb-backup !max-w-md" role="dialog" aria-label="Backup do Notebook" onClick={(e) => e.stopPropagation()}>
+        <div className="nb-modal nb-backup !max-w-md" role="dialog" aria-label="Backup do Sonnet" onClick={(e) => e.stopPropagation()}>
           <header>
             <h2>Backup (.zip)</h2>
             <button type="button" onClick={onClose} disabled={!!progress} aria-label="Fechar">
@@ -46,7 +46,7 @@ export function BackupDialog({ api, entries, projectId, onClose }: { api: Notebo
             <label>
               <span>O que entra</span>
               <select value={scope} onChange={(e) => setScope(e.target.value)} disabled={!!progress}>
-                <option value="tudo">Todo o Notebook</option>
+                <option value="tudo">Todo o Sonnet</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     Projeto: {p.title}

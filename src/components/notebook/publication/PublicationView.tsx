@@ -5,7 +5,7 @@
  * página pública. O HTML já vem limpo do servidor (sem segredos). Os termos do
  * Sumário abrem um balão ao passar o mouse (ou tocar), com "Ler mais".
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { entryLook } from '@/lib/notebook/entries';
 import type { PublicEntry } from '@/lib/notebook/publication';
@@ -79,6 +79,8 @@ export function PublicationView({
     };
   }, [html, entries]);
 
+  // mesmo objeto entre renders: senão o React reescreve o texto e perde a seleção
+  const inner = useMemo(() => ({ __html: html }), [html]);
   const e = pop ? entries[pop.id] : null;
   const look = e ? entryLook({ kind: e.kind as never, category: e.category as never }) : null;
 
@@ -88,7 +90,7 @@ export function PublicationView({
         <h1>{title}</h1>
         {byline && <div className="pub-byline">{byline}</div>}
       </header>
-      <div ref={ref} className="pub-body" dangerouslySetInnerHTML={{ __html: html }} />
+      <div ref={ref} className="pub-body" dangerouslySetInnerHTML={inner} />
       {e && pop && look && (
         <div
           className="pub-pop"

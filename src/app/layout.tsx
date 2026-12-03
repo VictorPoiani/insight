@@ -21,6 +21,9 @@ export const metadata: Metadata = {
   title: 'Insight — Plataforma Comunitária de Ideias & Projetos',
   description: SITE_DESCRIPTION,
   applicationName: 'Insight',
+  // app instalável (no iPhone, notificações só funcionam pelo app na Tela de Início)
+  manifest: '/manifest.json',
+  appleWebApp: { capable: true, title: 'Insight*', statusBarStyle: 'black-translucent' },
   alternates: { canonical: '/' },
   openGraph: {
     type: 'website',

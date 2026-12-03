@@ -1,13 +1,16 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
 import { NotebookPen, Lock } from 'lucide-react';
 import { useNitro } from '@/components/nitro/NitroProvider';
 import { NOTEBOOK_NAME } from '@/lib/notebook/copy';
 
 /**
  * Botão "My Notebook" (barra lateral e menu do celular).
- * Beta fechada: só admin entra; os demais veem o botão bloqueado.
+ * Sempre leva ao Notebook; quem ainda não tem acesso vê o cadeado e, lá,
+ * o campo para digitar o código de acesso antecipado.
  */
 export function NotebookNavItem({
   variant,
@@ -23,7 +26,18 @@ export function NotebookNavItem({
   onNavigate?: () => void;
 }) {
   const { viewer } = useNitro();
-  const allowed = isAdmin ?? viewer?.role === 'admin';
+  const [granted, setGranted] = useState(false);
+  useEffect(() => {
+    if (!viewer) return;
+    let alive = true;
+    void createClient()
+      .rpc('notebook_has_access')
+      .then(({ data }) => alive && setGranted(data === true));
+    return () => {
+      alive = false;
+    };
+  }, [viewer]);
+  const allowed = Boolean(isAdmin ?? viewer?.role === 'admin') || granted;
 
   if (variant === 'menu') {
     const cls = 'flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold transition-colors';
@@ -38,14 +52,10 @@ export function NotebookNavItem({
         )}
       </>
     );
-    return allowed ? (
-      <Link href="/notebook" onClick={onNavigate} className={`${cls} hover:bg-elevated`}>
+    return (
+      <Link href="/notebook" onClick={onNavigate} className={`${cls} hover:bg-elevated ${allowed ? '' : 'opacity-80'}`}>
         {inner}
       </Link>
-    ) : (
-      <span aria-disabled="true" title={`${NOTEBOOK_NAME} ainda está em testes fechados`} className={`${cls} opacity-60 cursor-not-allowed`}>
-        {inner}
-      </span>
     );
   }
 
@@ -67,22 +77,10 @@ export function NotebookNavItem({
     </>
   );
 
-  if (!allowed) {
-    return (
-      <span
-        role="link"
-        aria-disabled="true"
-        title={`${NOTEBOOK_NAME} — em breve (testes fechados)`}
-        className={`${base} text-secondary opacity-60 cursor-not-allowed select-none`}
-      >
-        {inner}
-      </span>
-    );
-  }
   return (
     <Link
       href="/notebook"
-      title={collapsed ? NOTEBOOK_NAME : undefined}
+      title={allowed ? (collapsed ? NOTEBOOK_NAME : undefined) : `${NOTEBOOK_NAME} — testes fechados (tem um código? entre aqui)`}
       className={`${base} ${active ? 'bg-surface text-accent border border-border' : 'text-secondary hover:bg-surface hover:text-primary'}`}
     >
       {inner}

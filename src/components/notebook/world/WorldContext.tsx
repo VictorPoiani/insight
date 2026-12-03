@@ -5,7 +5,18 @@ import type { NotebookItem } from '@/lib/notebook/types';
 import type { NotebookApi } from '@/lib/notebook/useNotebook';
 import type { EntriesApi } from '@/lib/notebook/useEntries';
 import type { CodexApi } from '@/lib/notebook/useCodex';
-import type { NotebookEntry } from '@/lib/notebook/entries';
+import type { EntryCategory, NotebookEntry } from '@/lib/notebook/entries';
+import type { CodexValue } from '@/lib/notebook/codex';
+
+/** Extras ao criar um verbete (modelo de artigo, gerador). */
+export interface NewVerbeteOpts {
+  template?: string;
+  kind?: EntryCategory;
+  summary?: string;
+  infobox?: Record<string, CodexValue>;
+  /** texto inicial (markdown) */
+  content?: string;
+}
 
 /** O que as telas do Mundo precisam do Notebook. */
 export interface WorldTools {
@@ -19,7 +30,7 @@ export interface WorldTools {
   onNew: (o: { parentId: string | null; template?: string; title?: string }) => void;
   uploadImage: (f: File) => Promise<string | null>;
   /** cria o verbete (menção + nota) e devolve a nota */
-  newVerbete: (projectId: string, categoryId: string | null, title?: string) => Promise<NotebookItem | null>;
+  newVerbete: (projectId: string, categoryId: string | null, title?: string, opts?: NewVerbeteOpts) => Promise<NotebookItem | null>;
   /** transforma uma menção solta em verbete do Codex */
   promoteEntry: (entry: NotebookEntry, categoryId: string | null) => Promise<NotebookItem | null>;
   /** renomeia uma nota (atualiza os [[links]] das outras) */

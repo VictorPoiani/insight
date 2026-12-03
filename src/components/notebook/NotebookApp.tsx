@@ -814,19 +814,19 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     openSummary: (pid, focus = null) => openSummary(pid, focus),
     onNew: ({ parentId, template, title }) => void createAndOpen({ parentId, template, title }),
     uploadImage: uploadEntryImage,
-    newVerbete: async (projectId, categoryId, title = 'Novo verbete') => {
+    newVerbete: async (projectId, categoryId, title = 'Novo verbete', opts = {}) => {
       const folder = await ensureCodexFolder(projectId);
       if (!folder) return null;
       const cat = categoryId ? codex.cats[categoryId] : null;
-      const it = await api.create({ template: 'codex', parentId: folder, title });
+      const it = await api.create({ template: 'codex', parentId: folder, title, ...(opts.content ? { content: opts.content } : {}) });
       if (!it) return null;
       const e = await entriesApi.create({
         kind: 'elemento',
         title: it.title,
-        summary: '',
+        summary: (opts.summary || '').slice(0, 300),
         target_id: it.id,
         project_id: projectId,
-        category: cat?.kind ?? null,
+        category: cat?.kind ?? opts.kind ?? null,
         // (categoria recém-criada pode ainda não estar no estado: usa o id)
         codex_category_id: categoryId,
       });
@@ -834,7 +834,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
         void api.trash(it.id);
         return null;
       }
-      const data = { ...(it.data || {}), codex: { entry: e.id, infobox: {} } };
+      const data = { ...(it.data || {}), codex: { entry: e.id, infobox: opts.infobox || {}, ...(opts.template ? { template: opts.template } : {}) } };
       api.update(it.id, { data });
       return { ...it, data };
     },

@@ -51,6 +51,8 @@ export interface CodexData {
   infobox: Record<string, CodexValue>;
   /** legenda da imagem da Infobox */
   caption?: string;
+  /** modelo de artigo (perguntas-guia) */
+  template?: string;
 }
 
 export const FIELD_TYPES: { id: CodexFieldType; label: string; hint: string }[] = [

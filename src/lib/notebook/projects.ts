@@ -43,7 +43,6 @@ export const PROJECT_TYPES: ProjectTypeDef[] = [
     suggestions: [
       { template: 'book', label: 'Livro', hint: 'capítulos, metas e estante' },
       { template: 'character', label: 'Ficha de personagem', hint: 'perfis, trajetória e entrevista' },
-      { template: 'world', label: 'Worldbuilding', hint: 'lugares, regras e glossário' },
       { template: 'map', label: 'Mapa', hint: 'marcadores, rotas e regiões' },
       { template: 'timeline', label: 'Cronos', hint: 'a história numa linha' },
       { template: 'mindmap', label: 'Mapa da trama', hint: 'conexões entre cenas', title: 'Mapa da trama' },
@@ -80,7 +79,6 @@ export const PROJECT_TYPES: ProjectTypeDef[] = [
     color: '#0d9488',
     pitch: 'Um universo inteiro: lugares, povos, história e regras.',
     suggestions: [
-      { template: 'world', label: 'Lugar ou região', hint: 'geografia e cultura' },
       { template: 'map', label: 'Mapa do mundo', hint: 'cartografia com marcadores e rotas' },
       { template: 'calendar', label: 'Calendário', hint: 'meses e luas do mundo' },
       { template: 'timeline', label: 'Cronos', hint: 'eras e eventos numa linha' },
@@ -90,9 +88,7 @@ export const PROJECT_TYPES: ProjectTypeDef[] = [
       { template: 'markdown', label: 'Glossário', hint: 'termos do mundo', title: 'Glossário' },
     ],
     starter: [
-      { template: 'world', title: 'Visão geral' },
-      { template: 'folder', title: 'Lugares' },
-      { template: 'folder', title: 'Povos' },
+      { template: 'map', title: 'Mapa do mundo' },
     ],
   },
   {

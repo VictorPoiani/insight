@@ -100,7 +100,7 @@ export function entryLook(e: Pick<NotebookEntry, 'kind' | 'category'> | null | u
 }
 
 // ------------------------------------------------------------------ relações
-export type EntryRel = 'pai' | 'conjuge' | 'irmao' | 'aliado' | 'inimigo' | 'conhece' | 'mentor' | 'membro' | 'mora' | 'governa' | 'vassalo' | 'parte' | 'fundou' | 'venera' | 'criou' | 'rival' | 'outro';
+export type EntryRel = 'pai' | 'conjuge' | 'irmao' | 'aliado' | 'inimigo' | 'conhece' | 'mentor' | 'membro' | 'mora' | 'governa' | 'vassalo' | 'parte' | 'fundou' | 'venera' | 'criou' | 'rival' | 'guerra' | 'comercio' | 'tratado' | 'outro';
 
 export interface EntryLink {
   id: string;
@@ -113,7 +113,7 @@ export interface EntryLink {
 }
 
 /** Como ler a relação: "<de> é <frase> <para>". */
-export const ENTRY_RELS: { id: EntryRel; label: string; phrase: string; family?: boolean; hierarchy?: boolean; color: string }[] = [
+export const ENTRY_RELS: { id: EntryRel; label: string; phrase: string; family?: boolean; hierarchy?: boolean; diplomacy?: boolean; color: string }[] = [
   { id: 'pai', label: 'Pai/mãe de', phrase: 'pai ou mãe de', family: true, color: '#a78bfa' },
   { id: 'conjuge', label: 'Cônjuge de', phrase: 'cônjuge de', family: true, color: '#f472b6' },
   { id: 'irmao', label: 'Irmão/irmã de', phrase: 'irmão ou irmã de', family: true, color: '#c4b5fd' },
@@ -130,6 +130,9 @@ export const ENTRY_RELS: { id: EntryRel; label: string; phrase: string; family?:
   { id: 'venera', label: 'Venera', phrase: 'venera', color: '#e879f9' },
   { id: 'criou', label: 'Criou', phrase: 'criou', color: '#fb923c' },
   { id: 'rival', label: 'Rival de', phrase: 'rival de', color: '#fb7185' },
+  { id: 'guerra', label: 'Em guerra com', phrase: 'em guerra com', color: '#dc2626', diplomacy: true },
+  { id: 'comercio', label: 'Comércio com', phrase: 'comercia com', color: '#d4a017', diplomacy: true },
+  { id: 'tratado', label: 'Tratado com', phrase: 'tem tratado com', color: '#60a5fa', diplomacy: true },
   { id: 'outro', label: 'Outra relação', phrase: '', color: '#64748b' },
 ];
 /**

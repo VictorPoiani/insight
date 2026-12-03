@@ -11,19 +11,28 @@ import { PROJECT_TYPES, projectData, type ProjectType } from '@/lib/notebook/pro
 import { useWorld, useSecrets } from './WorldContext';
 import { CategoryDialog } from './Infobox';
 import { CodexArticle } from './CodexArticle';
+import { TemplateDialog } from './Templates';
+import { WorldPulse, WorldSheetPanel } from './Dashboard';
+import { Generators } from './Generators';
+import { Chronicle } from './Chronicle';
+import { Diplomacy, FamilyTree } from './Relations';
+import { Table } from './Table';
+import { newFromTemplate } from './worldActions';
 import { convertWorldNote } from './convertWorld';
 import { Hierarchy, treeToMindmap } from './Hierarchy';
 import { useNotebookMenu } from '../menu/ContextMenu';
 import { Glyph } from '../icons/Glyph';
 import { itemIcon } from '../FileExplorer';
 
-export type WorldTab = 'visao' | 'codex' | 'mapas' | 'cronologia' | 'relacoes';
+export type WorldTab = 'visao' | 'codex' | 'gerar' | 'mapas' | 'cronologia' | 'relacoes' | 'mesa';
 const TABS: { id: WorldTab; label: string }[] = [
   { id: 'visao', label: 'Visão geral' },
   { id: 'codex', label: 'Codex' },
+  { id: 'gerar', label: 'Gerar' },
   { id: 'mapas', label: 'Mapas' },
   { id: 'cronologia', label: 'Cronologia' },
   { id: 'relacoes', label: 'Relações' },
+  { id: 'mesa', label: 'Mesa' },
 ];
 
 type Nav = { tab: WorldTab; cat: string | null };
@@ -133,6 +142,8 @@ export function WorldHub({ project, article, body }: { project: NotebookItem; ar
           body={body}
         />
       )}
+      {tab === 'gerar' && <Generators project={project} entries={entries} />}
+      {tab === 'mesa' && <Table project={project} entries={entries} inside={inside} />}
       {tab === 'mapas' && (
         <IndexOf
           title="Mapas"
@@ -145,8 +156,18 @@ export function WorldHub({ project, article, body }: { project: NotebookItem; ar
       {tab === 'cronologia' && (
         <IndexOf
           title="Cronologia"
-          lead="Linhas do tempo com eras próprias e calendários do mundo, com meses, semanas e luas."
+          lead="Linhas do tempo com eras próprias e calendários do mundo, com meses, semanas e luas. A crônica junta todas as linhas numa leitura só e calcula a idade dos personagens em cada acontecimento."
           items={inside.filter((i) => i.template === 'timeline' || i.template === 'calendar')}
+          wide
+          extra={
+            inside.some((i) => i.template === 'timeline') ? (
+              <>
+                <h3 className="nb-wb-h">Crônica</h3>
+                <Chronicle project={project} entries={entries} inside={inside} />
+                <h3 className="nb-wb-h mt-12">Linhas do tempo e calendários</h3>
+              </>
+            ) : undefined
+          }
           create={[
             { label: 'Nova linha do tempo', template: 'timeline' },
             { label: 'Novo calendário', template: 'calendar' },
@@ -161,10 +182,19 @@ export function WorldHub({ project, article, body }: { project: NotebookItem; ar
           items={inside.filter((i) => i.template === 'mindmap')}
           create={[{ label: 'Novo diagrama no Estúdio 2D', template: 'mindmap' }]}
           project={project}
+          wide
           extra={
             <>
+              <section className="mb-12">
+                <h3 className="nb-wb-h">Diplomacia</h3>
+                <Diplomacy entries={entries} />
+              </section>
+              <section className="mb-12">
+                <h3 className="nb-wb-h">Árvore genealógica</h3>
+                <FamilyTree entries={entries} />
+              </section>
               <section className="mb-10">
-                <h3 className="nb-world-h3">Hierarquia</h3>
+                <h3 className="nb-wb-h">Hierarquia</h3>
                 <Hierarchy
                   entries={entries}
                   links={w.entriesApi.links}
@@ -179,14 +209,14 @@ export function WorldHub({ project, article, body }: { project: NotebookItem; ar
                   }}
                 />
               </section>
-              <h3 className="nb-world-h3">Grafo e genealogia</h3>
+              <h3 className="nb-wb-h">Grafo de conexões</h3>
               <div className="nb-world-rows mb-10">
                 <button type="button" className="nb-world-row" onClick={() => w.openSummary(project.id)}>
-                  <span className="nb-world-row-title">Grafo de conexões e genealogia</span>
+                  <span className="nb-world-row-title">Abrir o grafo no Sumário</span>
                   <span className="nb-world-row-meta">{w.entriesApi.links.filter((l) => entries.some((e) => e.id === l.from_id)).length} relações</span>
                 </button>
               </div>
-              <h3 className="nb-world-h3">Diagramas no Estúdio 2D</h3>
+              <h3 className="nb-wb-h">Diagramas no Estúdio 2D</h3>
             </>
           }
         />
@@ -257,6 +287,9 @@ function Overview({
           {w.entriesApi.links.filter((l) => entries.some((e) => e.id === l.from_id)).length} relações
         </p>
       </section>
+
+      <WorldSheetPanel project={project} />
+      <WorldPulse project={project} entries={entries} inside={inside} cats={cats} onTab={onTab} onCat={onCat} />
 
       <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
         <section>
@@ -455,6 +488,14 @@ function Codex({
     const it = await w.newVerbete(project.id, catId);
     if (it) w.open(it.id);
   }
+  // modelo escolhido na janela: categoria atual se o usuário está numa, senão a do modelo
+  const [picking, setPicking] = useState(false);
+  async function newFrom(templateId: string | null, title: string) {
+    setPicking(false);
+    const inCat = current && cat !== '__loose' ? current.id : undefined;
+    const it = await newFromTemplate(w, project.id, templateId, { title: title || undefined, ...(inCat && !templateId ? { categoryId: inCat } : {}) });
+    if (it) w.open(it.id);
+  }
 
   const catMenu = (e: React.MouseEvent, c: CodexCategory) =>
     menu.open(
@@ -557,7 +598,7 @@ function Codex({
                   </button>
                 )}
                 {cat !== '__loose' && (
-                  <button type="button" onClick={() => void newIn(current?.id ?? roots[0]?.id ?? null)} className="nb-world-btn">
+                  <button type="button" onClick={() => setPicking(true)} className="nb-world-btn">
                     <Plus className="w-3.5 h-3.5" /> Novo verbete
                   </button>
                 )}
@@ -623,6 +664,7 @@ function Codex({
         )}
       </div>
 
+      {picking && <TemplateDialog onPick={(t, title) => void newFrom(t, title)} onClose={() => setPicking(false)} />}
       {editingCat && (
         <CategoryDialog
           category={editingCat}
@@ -652,6 +694,7 @@ function IndexOf({
   create,
   project,
   extra,
+  wide,
 }: {
   title: string;
   lead: string;
@@ -659,10 +702,11 @@ function IndexOf({
   create: { label: string; template: string }[];
   project: NotebookItem;
   extra?: React.ReactNode;
+  wide?: boolean;
 }) {
   const w = useWorld();
   return (
-    <div className="nb-world-index">
+    <div className={`nb-world-index${wide ? ' nb-world-index--wide' : ''}`}>
       <h2 className="nb-world-serif text-[30px] leading-tight">{title}</h2>
       <p className="mt-1 mb-8 max-w-xl text-[14px] leading-relaxed text-[var(--nb-ink-3)]">{lead}</p>
       {extra}

@@ -132,6 +132,8 @@ export const NOTEBOOK_TEMPLATES: NotebookTemplateDef[] = [
   },
   {
     id: 'world',
+    // notas antigas continuam abrindo; o mundo agora vive na área Mundo do projeto
+    hidden: true,
     section: 'livro',
     name: 'Worldbuilding',
     description: 'Lugares, regras do mundo, linha do tempo e glossário.',

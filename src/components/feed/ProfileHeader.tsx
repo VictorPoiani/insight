@@ -795,7 +795,7 @@ export function ProfileHeader({
       return;
     }
 
-    // 2. Se for o próprio dono no perfil fundador, abre o painel de notificações/push
+    // 2. No próprio perfil, abre o painel de notificações/push
     if (loggedUserProfile.id === profile.id) {
       setExpandSubscribe(!expandSubscribe);
       return;
@@ -821,8 +821,8 @@ export function ProfileHeader({
 
         setIsFollowingProfile(true);
 
-        // Se estiver no perfil principal (Victor Poiani), também abre o painel de alertas opcionais
-        if (isFounderProfile) {
+        // ao seguir alguém, oferece os alertas no aparelho (se ainda não estiverem ativos)
+        if (isFounderProfile || (pushSupported && !pushSubscribed)) {
           setExpandSubscribe(true);
         }
       }
@@ -1585,14 +1585,14 @@ export function ProfileHeader({
                 )}
               </button>
             ) : (
-              isFounderProfile && (
+              loggedUserProfile && (
                 <button
                   type="button"
                   onClick={() => setExpandSubscribe(!expandSubscribe)}
                   className="px-3.5 py-1.5 rounded-full font-bold text-xs bg-elevated border border-border hover:border-accent text-primary flex items-center gap-1.5 transition-colors shrink-0"
                 >
                   <BellRing className="w-3.5 h-3.5 text-accent" />
-                  <span>Painel Push</span>
+                  <span>Notificações</span>
                 </button>
               )
             )}
@@ -1768,7 +1768,7 @@ export function ProfileHeader({
         )}
 
         {/* PAINEL HÍBRIDO DE NOTIFICAÇÕES: WEB PUSH NATIVO (1 CLIQUE) + E-MAIL */}
-        {expandSubscribe && isFounderProfile && (
+        {expandSubscribe && (isFounderProfile || isOwnProfile || isFollowingProfile) && (
           <div className="mt-4 p-4 rounded-2xl bg-surface border border-border space-y-4 shadow-lg">
             <div className="p-3.5 rounded-xl bg-elevated/70 border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
@@ -1825,13 +1825,16 @@ export function ProfileHeader({
                     )}
                   </button>
                 ) : (
-                  <span className="text-[11px] font-mono text-muted">
-                    Navegador sem suporte Push
+                  <span className="text-[11px] text-muted max-w-[220px] text-right leading-snug">
+                    {typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent)
+                      ? 'No iPhone: toque em Compartilhar → "Adicionar à Tela de Início" e abra o Insight por lá para ativar.'
+                      : 'Este navegador não aceita notificações.'}
                   </span>
                 )}
               </div>
             </div>
 
+            {isFounderProfile && (
             <form onSubmit={handleQuickSubscribe} className="space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-secondary px-1">
                 <Mail className="w-3.5 h-3.5 text-muted" />
@@ -1865,6 +1868,7 @@ export function ProfileHeader({
                 </button>
               </div>
             </form>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted px-1 pt-1 border-t border-border/60">
               <span>Zero spam. Cancele com 1 clique quando quiser.</span>

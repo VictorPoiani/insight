@@ -93,7 +93,7 @@
 @keyframes rn-from-l { from { opacity: 0; transform: translateX(-40px) scale(0.96); } }
 
 /* ------------------------------------------------------------ cenas */
-.sc { position: relative; width: 300px; height: 260px; display: grid; place-items: center; }
+.rn .sc { position: relative; width: 300px; height: 260px; display: grid; place-items: center; }
 .sc-line { display: block; height: 8px; width: 100%; border-radius: 6px; background: color-mix(in srgb, var(--primary) 14%, transparent); }
 .sc-line.w-40 { width: 40%; } .sc-line.w-50 { width: 50%; } .sc-line.w-60 { width: 60%; } .sc-line.w-70 { width: 70%; } .sc-line.w-80 { width: 80%; }
 .rn-av { display: inline-block; flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--surface); }

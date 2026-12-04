@@ -1,8 +1,7 @@
-import { sendNitroWelcomeOnce } from '@/lib/nitro/welcomeEmail';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { processLevel5Refunds, profileFieldsFromPreapproval } from '@/lib/nitro/mercadopago';
+import { applyPreapproval, processLevel5Refunds, syncNitroForProfile } from '@/lib/nitro/mercadopago';
 
 function verifyMercadoPagoSignature(
     request: Request,
@@ -59,15 +58,8 @@ async function syncNitroPreapproval(preapprovalId: string, accessToken: string) 
     if (!ref.startsWith('nitro:')) return { synced: false, reason: 'not_nitro' };
     const profileId = ref.slice('nitro:'.length);
 
-    const update = profileFieldsFromPreapproval(pre);
-    if (!update) return { synced: false, reason: `status_${pre.status}` };
-    const nitroStatus = String(update.nitro_status);
-    // cancelada/pausada: mantém nitro_expires_at — vale até o fim do período pago
-
-    const supabaseAdmin = createAdminClient();
-    await supabaseAdmin.from('profiles').update(update).eq('id', profileId);
-    if (nitroStatus === 'active') await sendNitroWelcomeOnce(supabaseAdmin, profileId);
-    return { synced: true, status: nitroStatus };
+    // validade só a partir de mensalidade paga (ver nitroFieldsFromMp)
+    return applyPreapproval(createAdminClient(), accessToken, pre, profileId);
 }
 
 export async function POST(request: Request) {
@@ -162,6 +154,11 @@ export async function POST(request: Request) {
             payment.operation_type === 'recurring_payment' ||
             String(payment.external_reference || '').startsWith('nitro:')
         ) {
+            // mas a mensalidade paga renova a validade do Nitro
+            const ref = String(payment.external_reference || '');
+            if (ref.startsWith('nitro:')) {
+                await syncNitroForProfile(createAdminClient(), accessToken, ref.slice('nitro:'.length)).catch(() => null);
+            }
             return NextResponse.json({ received: true, nitroPayment: true });
         }
 

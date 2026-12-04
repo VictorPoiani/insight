@@ -64,6 +64,18 @@ export const NOTEBOOK_TEMPLATES: NotebookTemplateDef[] = [
     data: () => ({ canvas: { nodes: [], edges: [] } }),
   },
   {
+    id: 'sheet',
+    section: 'escrita',
+    name: 'Planilha',
+    description: 'Grade com fórmulas (SOMA, MÉDIA, SE…), formatação, ordenação e exportação CSV — como no Google Sheets.',
+    icon: 'sheet',
+    color: '#16a34a',
+    kind: 'note',
+    title: () => 'Nova planilha',
+    content: () => '',
+    data: () => ({ sheet: { rows: 50, cols: 12, cells: {}, colW: {}, header: true } }),
+  },
+  {
     id: 'blocks',
     section: 'escrita',
     name: 'Página em blocos',

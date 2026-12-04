@@ -6,6 +6,7 @@ export type NotebookTemplate =
   | 'markdown'
   | 'blocks'
   | 'canvas'
+  | 'sheet'
   // modo escritor
   | 'book'
   | 'chapter'

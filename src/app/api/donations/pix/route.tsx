@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { rateLimit } from '@/lib/net/rateLimit';
 
 function resolveValidNotificationUrl(request: Request): string | undefined {
   const hostHeader = request.headers.get('host') || '';
@@ -40,6 +41,10 @@ function resolveValidNotificationUrl(request: Request): string | undefined {
 }
 
 export async function POST(request: Request) {
+  // cada chamada cria uma cobrança no Mercado Pago: no máximo 6 PIX por IP a cada 10 minutos
+  const limited = await rateLimit(request, 'donations-pix', 6, 600);
+  if (limited) return limited;
+
   try {
     const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim().replace(
       /^["']|["']$/g,

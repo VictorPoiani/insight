@@ -41,27 +41,115 @@ export async function findNitroPreapprovals(token: string, profileId: string): P
     .sort((a, b) => String(b.date_created || '').localeCompare(String(a.date_created || '')));
 }
 
-/** Tolerância depois da data da próxima cobrança. */
+/** Tolerância depois do fim do mês pago (o Mercado Pago tenta cobrar de novo nesses dias). */
 export const NITRO_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 
-/** Campos do perfil a partir de uma assinatura do Mercado Pago (sempre com validade). */
-export function profileFieldsFromPreapproval(pre: MpPreapproval): Record<string, unknown> | null {
-  const map: Record<string, string> = { authorized: 'active', paused: 'past_due', cancelled: 'canceled' };
-  const status = map[pre.status];
-  if (!status) return null;
-  // Defesa extra: só libera se a assinatura for do valor e moeda do Nitro
-  // (o preço vem do servidor; nunca de algo que o cliente possa alterar).
-  if (status === 'active') {
-    const ar = (pre as { auto_recurring?: { transaction_amount?: number; currency_id?: string } }).auto_recurring;
-    if (ar?.currency_id && ar.currency_id !== 'BRL') return null;
-    if (ar?.transaction_amount != null && Number(ar.transaction_amount) + 0.001 < NITRO_PRICE_BRL) return null;
+/** Acesso provisório logo depois de autorizar, enquanto a 1ª mensalidade é processada. */
+const NITRO_FIRST_CHARGE_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+
+const STATUS_MAP: Record<string, string> = { authorized: 'active', paused: 'past_due', cancelled: 'canceled' };
+
+/** A assinatura é mesmo do Nitro (valor e moeda definidos pelo servidor)? */
+function isNitroPrice(pre: MpPreapproval): boolean {
+  const ar = (pre as { auto_recurring?: { transaction_amount?: number; currency_id?: string } }).auto_recurring;
+  if (ar?.currency_id && ar.currency_id !== 'BRL') return false;
+  if (ar?.transaction_amount != null && Number(ar.transaction_amount) + 0.001 < NITRO_PRICE_BRL) return false;
+  return true;
+}
+
+function addOneMonth(d: Date): Date {
+  const out = new Date(d.getTime());
+  out.setUTCMonth(out.getUTCMonth() + 1);
+  return out;
+}
+
+/**
+ * Data da última mensalidade PAGA desta assinatura (null = nenhuma).
+ * Lança erro quando o Mercado Pago não responde: aí não se mexe na validade.
+ */
+export async function lastPaidChargeAt(token: string, pre: MpPreapproval, profileId: string): Promise<Date | null> {
+  const dates: number[] = [];
+  let answered = false;
+
+  // 1) faturas da assinatura
+  const res = await fetch(`${MP}/authorized_payments/search?preapproval_id=${encodeURIComponent(String(pre.id))}`, {
+    headers: headers(token),
+    cache: 'no-store',
+  }).catch(() => null);
+  if (res?.ok) {
+    answered = true;
+    const data = await res.json().catch(() => ({}));
+    for (const r of Array.isArray(data?.results) ? data.results : []) {
+      if (r?.payment?.status !== 'approved') continue;
+      const t = new Date(r.payment.date_approved || r.debit_date || r.date_created || '').getTime();
+      if (Number.isFinite(t)) dates.push(t);
+    }
   }
+
+  // 2) pagamentos aprovados com a referência do Nitro deste perfil
+  if (!dates.length) {
+    const r2 = await fetch(
+      `${MP}/v1/payments/search?external_reference=${encodeURIComponent(`nitro:${profileId}`)}&status=approved&sort=date_created&criteria=desc&limit=5`,
+      { headers: headers(token), cache: 'no-store' }
+    ).catch(() => null);
+    if (r2?.ok) {
+      answered = true;
+      const data = await r2.json().catch(() => ({}));
+      for (const p of Array.isArray(data?.results) ? data.results : []) {
+        if (p?.status !== 'approved') continue;
+        if (Number(p.transaction_amount) + 0.001 < NITRO_PRICE_BRL) continue;
+        const t = new Date(p.date_approved || p.date_created || '').getTime();
+        if (Number.isFinite(t)) dates.push(t);
+      }
+    }
+  }
+
+  if (!answered) throw new Error('mp_payments_unavailable');
+  return dates.length ? new Date(Math.max(...dates)) : null;
+}
+
+/**
+ * Campos do perfil a partir de uma assinatura do Mercado Pago.
+ *
+ * A validade vem SEMPRE de uma mensalidade paga (um mês depois dela + 3 dias de
+ * tolerância), nunca só do status "autorizada": o Mercado Pago mantém a
+ * assinatura autorizada enquanto tenta de novo um cartão recusado, e isso não
+ * pode virar meses de Nitro sem pagamento.
+ *
+ * `currentExpiresAt` é a validade gravada hoje; ela nunca é encurtada aqui.
+ */
+export async function nitroFieldsFromMp(
+  token: string,
+  pre: MpPreapproval,
+  profileId: string,
+  currentExpiresAt: string | null | undefined
+): Promise<Record<string, unknown> | null> {
+  const status = STATUS_MAP[pre.status];
+  if (!status) return null;
+  if (status === 'active' && !isNitroPrice(pre)) return null;
+
   const out: Record<string, unknown> = { nitro_status: status, nitro_subscription_id: String(pre.id) };
-  if (status === 'active') {
-    const next = pre.next_payment_date ? new Date(pre.next_payment_date).getTime() : NaN;
-    // sem data da próxima cobrança: 1 mês a partir de agora (o webhook corrige depois)
-    const base = Number.isFinite(next) && next > Date.now() ? next : Date.now() + 30 * 24 * 60 * 60 * 1000;
-    out.nitro_expires_at = new Date(base + NITRO_GRACE_MS).toISOString();
+  if (status !== 'active') return out; // pausada/cancelada: vale até o fim do período já pago
+
+  const now = Date.now();
+  const current = currentExpiresAt ? new Date(currentExpiresAt).getTime() : NaN;
+  let paidAt: Date | null;
+  try {
+    paidAt = await lastPaidChargeAt(token, pre, profileId);
+  } catch {
+    return out; // sem resposta do Mercado Pago: não mexe na validade
+  }
+
+  let until = NaN;
+  if (paidAt) {
+    until = addOneMonth(paidAt).getTime() + NITRO_GRACE_MS;
+  } else {
+    // acabou de assinar e a 1ª cobrança ainda está sendo processada: libera por pouco tempo
+    const created = new Date(pre.date_created || '').getTime();
+    if (Number.isFinite(created) && now - created < NITRO_FIRST_CHARGE_WINDOW_MS) until = created + NITRO_FIRST_CHARGE_WINDOW_MS;
+  }
+  if (Number.isFinite(until) && !(Number.isFinite(current) && current >= until)) {
+    out.nitro_expires_at = new Date(until).toISOString();
   }
   return out;
 }
@@ -74,12 +162,20 @@ export async function syncNitroForProfile(admin: SupabaseClient, token: string, 
   const subs = await findNitroPreapprovals(token, profileId);
   const pick = subs.find((p) => p.status === 'authorized') || subs.find((p) => p.status === 'paused') || subs.find((p) => p.status === 'cancelled');
   if (!pick) return { synced: false as const, status: 'none' };
-  const fields = profileFieldsFromPreapproval(pick);
-  if (!fields) return { synced: false as const, status: pick.status };
-  // cancelada: não apaga a validade do período já pago
+  return applyPreapproval(admin, token, pick, profileId);
+}
+
+/** Grava no perfil o estado de uma assinatura (e manda as boas-vindas quando o Nitro passa a valer). */
+export async function applyPreapproval(admin: SupabaseClient, token: string, pre: MpPreapproval, profileId: string) {
+  const { data: prof } = await admin.from('profiles').select('nitro_expires_at').eq('id', profileId).maybeSingle();
+  const fields = await nitroFieldsFromMp(token, pre, profileId, prof?.nitro_expires_at ?? null);
+  if (!fields) return { synced: false as const, status: pre.status };
   await admin.from('profiles').update(fields).eq('id', profileId);
-  if (fields.nitro_status === 'active') await sendNitroWelcomeOnce(admin, profileId);
-  return { synced: true as const, status: String(fields.nitro_status) };
+  const exp = String(fields.nitro_expires_at ?? prof?.nitro_expires_at ?? '');
+  const paidUp = !!exp && new Date(exp).getTime() > Date.now();
+  if (fields.nitro_status === 'active' && paidUp) await sendNitroWelcomeOnce(admin, profileId);
+  // "active" só conta como ativo para quem chamou se houver período pago valendo
+  return { synced: true as const, status: fields.nitro_status === 'active' && !paidUp ? 'awaiting_payment' : String(fields.nitro_status) };
 }
 
 export async function cancelPreapproval(token: string, id: string): Promise<boolean> {

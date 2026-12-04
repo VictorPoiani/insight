@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { confirmDonation, reverseDonation, REVERSED_STATUSES } from '@/lib/donations/settle';
 
 export async function GET(request: Request) {
   try {
@@ -45,12 +46,14 @@ export async function GET(request: Request) {
       if (mpRes.ok) {
         const mpPayment = await mpRes.json();
         if (mpPayment.status === 'approved') {
-          await supabaseAdmin
-            .from('donations')
-            .update({ status: 'approved' })
-            .eq('id', donation.id);
-
+          // mesmo caminho do webhook: aprova uma vez, avisa a pessoa e confere o Nível 5
+          await confirmDonation(supabaseAdmin, accessToken, mpPayment);
           return NextResponse.json({ status: 'approved' });
+        }
+        if (REVERSED_STATUSES.has(mpPayment.status)) {
+          // PIX expirado/cancelado: tira a doação de "pendente"
+          await reverseDonation(supabaseAdmin, mpPayment);
+          return NextResponse.json({ status: mpPayment.status });
         }
       }
     }

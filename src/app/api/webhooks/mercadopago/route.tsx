@@ -1,8 +1,8 @@
-import { sendNitroWelcomeOnce } from '@/lib/nitro/welcomeEmail';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { processLevel5Refunds, profileFieldsFromPreapproval } from '@/lib/nitro/mercadopago';
+import { applyPreapproval, processLevel5Refunds, syncNitroForProfile } from '@/lib/nitro/mercadopago';
+import { confirmDonation, reverseDonation, REVERSED_STATUSES } from '@/lib/donations/settle';
 
 function verifyMercadoPagoSignature(
     request: Request,
@@ -59,15 +59,8 @@ async function syncNitroPreapproval(preapprovalId: string, accessToken: string) 
     if (!ref.startsWith('nitro:')) return { synced: false, reason: 'not_nitro' };
     const profileId = ref.slice('nitro:'.length);
 
-    const update = profileFieldsFromPreapproval(pre);
-    if (!update) return { synced: false, reason: `status_${pre.status}` };
-    const nitroStatus = String(update.nitro_status);
-    // cancelada/pausada: mantém nitro_expires_at — vale até o fim do período pago
-
-    const supabaseAdmin = createAdminClient();
-    await supabaseAdmin.from('profiles').update(update).eq('id', profileId);
-    if (nitroStatus === 'active') await sendNitroWelcomeOnce(supabaseAdmin, profileId);
-    return { synced: true, status: nitroStatus };
+    // validade só a partir de mensalidade paga (ver nitroFieldsFromMp)
+    return applyPreapproval(createAdminClient(), accessToken, pre, profileId);
 }
 
 export async function POST(request: Request) {
@@ -162,77 +155,30 @@ export async function POST(request: Request) {
             payment.operation_type === 'recurring_payment' ||
             String(payment.external_reference || '').startsWith('nitro:')
         ) {
+            // mas a mensalidade paga renova a validade do Nitro
+            const ref = String(payment.external_reference || '');
+            if (ref.startsWith('nitro:')) {
+                await syncNitroForProfile(createAdminClient(), accessToken, ref.slice('nitro:'.length)).catch(() => null);
+            }
             return NextResponse.json({ received: true, nitroPayment: true });
+        }
+
+        const supabaseAdmin = createAdminClient();
+
+        // Estorno ou contestação: tira os pontos (e o vitalício ganho pelo Nível 5)
+        if (REVERSED_STATUSES.has(mpStatus)) {
+            const r = await reverseDonation(supabaseAdmin, payment);
+            return NextResponse.json({ received: true, status: mpStatus, ...r });
         }
 
         if (mpStatus !== 'approved' || paidAmount <= 0) {
             return NextResponse.json({ received: true, status: mpStatus });
         }
 
-        const supabaseAdmin = createAdminClient();
-
-        // 3. Verifica se a doação já existe no banco
-        const { data: existing } = await supabaseAdmin
-            .from('donations')
-            .select('id, status, profile_id, amount')
-            .eq('external_payment_id', paymentId)
-            .maybeSingle();
-
-        // Já foi aprovada anteriormente -> idempotência garantida
-        if (existing?.status === 'approved') {
-            return NextResponse.json({ received: true, alreadyApproved: true });
-        }
-
-        let approvedProfileId: string | null = existing?.profile_id || null;
-
-        if (existing) {
-            // Atualiza para approved -> dispara automaticamente o trigger de pontos e patente!
-            await supabaseAdmin
-                .from('donations')
-                .update({
-                    status: 'approved',
-                    amount: paidAmount,
-                })
-                .eq('id', existing.id);
-        } else {
-            // Fallback: caso o webhook chegue antes ou sem registro prévio
-            const meta = payment.metadata || {};
-            approvedProfileId = meta.profile_id || null;
-
-            await supabaseAdmin.from('donations').insert({
-                profile_id: approvedProfileId,
-                donor_name: approvedProfileId
-                    ? null
-                    : meta.donor_name || 'Apoiador da Comunidade',
-                amount: paidAmount,
-                message: meta.message || null,
-                status: 'approved',
-                provider: 'mercadopago',
-                external_payment_id: paymentId,
-            });
-        }
-
-        // 4. Notifica o usuário dentro da aba /notificacoes que os pontos caíram
-        if (approvedProfileId) {
-            const pts = Math.floor(paidAmount);
-            const text = `Seu apoio de R$ ${paidAmount.toFixed(2).replace('.', ',')} foi confirmado (+${pts} ${pts === 1 ? 'ponto' : 'pontos'
-                } de contribuinte).`;
-
-            try {
-                await supabaseAdmin.from('notifications').insert({
-                    recipient_id: approvedProfileId,
-                    actor_id: approvedProfileId,
-                    type: 'system',
-                    content_preview: text,
-                    message: text,
-                });
-            } catch {
-                // Ignora erro caso a tabela notifications tenha alguma restrição de tipo
-            }
-        }
-        // A doação pode ter levado ao Nível 5: assinatura Nitro vira vitalício (reembolso)
-        const refunds = await processLevel5Refunds(supabaseAdmin, accessToken).catch(() => []);
-        return NextResponse.json({ received: true, approved: true, level5Refunds: refunds.length });
+        // Aprova uma vez só: notificação e Nível 5 saem de quem fizer a transição
+        // (a página do PIX pode ter confirmado antes deste webhook chegar)
+        const r = await confirmDonation(supabaseAdmin, accessToken, payment);
+        return NextResponse.json({ received: true, ...r });
     } catch (err: any) {
         return NextResponse.json(
             { error: err?.message || 'Erro ao processar webhook' },

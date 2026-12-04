@@ -1,37 +1,97 @@
-/* Marca do Sonnet: escreve o S, corre a linha do verso e pinga o ponto final. */
+/* Sonnet: ícone de caneta-tinteiro e abertura de 3 s. */
 .sn-mark { overflow: visible; }
-.sn-mark .sn-s,
-.sn-mark .sn-line { stroke-dasharray: 1; stroke-dashoffset: 0; }
-.sn-mark .sn-line { opacity: 0.55; }
-.sn-mark .sn-dot { transform-box: fill-box; transform-origin: center; }
+.sn-mark .sn-ink { stroke-dasharray: 1; stroke-dashoffset: 0; opacity: 0.6; }
+.sn-mark .sn-pen { transform-box: view-box; transform-origin: 5px 19px; }
 
-/* ao passar o mouse: escreve de novo */
-.sn-host:hover .sn-hover .sn-s,
-.sn-host:focus-visible .sn-hover .sn-s { animation: sn-write 0.75s cubic-bezier(0.45, 0, 0.2, 1) both; }
-.sn-host:hover .sn-hover .sn-line,
-.sn-host:focus-visible .sn-hover .sn-line { animation: sn-write 0.35s 0.5s cubic-bezier(0.4, 0, 0.2, 1) both; }
-.sn-host:hover .sn-hover .sn-dot,
-.sn-host:focus-visible .sn-hover .sn-dot { animation: sn-drop 0.5s 0.78s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
-
-/* na página do Sonnet: o ponto respira, como tinta fresca */
-.sn-host[data-active='true'] .sn-hover .sn-dot { animation: sn-ink 2.8s ease-in-out infinite; }
-
-/* abertura */
-.sn-draw .sn-s { animation: sn-write 1s 0.1s cubic-bezier(0.45, 0, 0.2, 1) both; }
-.sn-draw .sn-line { animation: sn-write 0.45s 0.95s cubic-bezier(0.4, 0, 0.2, 1) both; }
-.sn-draw .sn-dot { animation: sn-drop 0.6s 1.3s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+/* ao passar o mouse: a caneta desliza e escreve a onda */
+.sn-host:hover .sn-mark .sn-ink,
+.sn-host:focus-visible .sn-mark .sn-ink { animation: sn-write 0.9s cubic-bezier(0.45, 0, 0.2, 1) both; }
+.sn-host:hover .sn-mark .sn-pen,
+.sn-host:focus-visible .sn-mark .sn-pen { animation: sn-glide 0.9s cubic-bezier(0.45, 0, 0.2, 1) both; }
+/* na página do Sonnet: a pena fica de leve em movimento, pronta para escrever */
+.sn-host[data-active='true'] .sn-mark .sn-pen { animation: sn-idle 3.2s ease-in-out infinite; }
 
 @keyframes sn-write { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes sn-drop {
-  0% { transform: translateY(-9px) scale(0.2); opacity: 0; }
-  60% { transform: translateY(0) scale(1.35); opacity: 1; }
-  100% { transform: none; opacity: 1; }
+@keyframes sn-glide {
+  0% { transform: translate(-1px, 0) rotate(0); }
+  20% { transform: translate(1px, -1px) rotate(-6deg); }
+  40% { transform: translate(3px, 0) rotate(3deg); }
+  60% { transform: translate(5px, -1px) rotate(-5deg); }
+  80% { transform: translate(6px, 0) rotate(2deg); }
+  100% { transform: none; }
 }
-@keyframes sn-ink { 0%, 100% { transform: none; } 50% { transform: scale(1.3); } }
+@keyframes sn-idle { 0%, 100% { transform: none; } 50% { transform: rotate(-5deg) translateY(-0.6px); } }
 
-/* nome da marca */
 .sn-word { font-family: var(--font-literata, Georgia), Georgia, 'Times New Roman', serif; font-weight: 600; letter-spacing: 0.01em; }
 
+/* ------------------------------------------------------------ abertura
+   Linha do tempo (3 s): a caneta entra e escreve "Sonnet" (0,2–1,9 s), sobe e
+   sai; um floreio sublinha o nome; a barra enche os 3 s. --sn-off continua a
+   animação de onde estava quando a tela é trocada (carregando → pronto). */
+.sn-open { --sn-off: 0ms; position: relative; display: flex; flex-direction: column; align-items: center; gap: 26px; }
+.sn-stage { position: relative; height: 84px; display: flex; align-items: flex-end; }
+.sn-name {
+  font-family: var(--nb-literata, var(--font-literata, Georgia)), Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 500;
+  font-size: 58px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--primary);
+  padding: 0 6px 10px;
+  clip-path: inset(0 100% 0 0);
+  animation: sn-reveal 1.7s calc(var(--sn-off) + 0.2s) cubic-bezier(0.55, 0.05, 0.35, 1) forwards;
+}
+.sn-flourish {
+  position: absolute;
+  left: -8px;
+  right: -14px;
+  bottom: -4px;
+  height: 18px;
+  overflow: visible;
+  color: var(--nb-hl, var(--accent));
+}
+.sn-flourish path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sn-write 0.7s calc(var(--sn-off) + 1.85s) cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+.sn-flourish circle { transform-box: fill-box; transform-origin: center; opacity: 0; animation: sn-drop 0.55s calc(var(--sn-off) + 2.45s) cubic-bezier(0.3, 1.6, 0.5, 1) forwards; }
+.sn-penbox {
+  position: absolute;
+  bottom: 4px;
+  left: 0;
+  width: 0;
+  height: 0;
+  animation: sn-travel 1.7s calc(var(--sn-off) + 0.2s) cubic-bezier(0.55, 0.05, 0.35, 1) forwards, sn-leave 0.6s calc(var(--sn-off) + 1.9s) cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+/* a ponta da caneta (17%, 83% do desenho) fica sobre o ponto que escreve */
+.sn-penbox svg {
+  position: absolute;
+  width: 76px;
+  height: 76px;
+  left: -13px;
+  top: -63px;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.35));
+  transform-origin: 13px 63px;
+  animation: sn-scribble 0.34s calc(var(--sn-off) + 0.2s) ease-in-out 5 alternate;
+}
+.sn-progress { width: 180px; height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--primary) 10%, transparent); overflow: hidden; }
+.sn-progress i { display: block; height: 100%; border-radius: inherit; background: var(--nb-hl, var(--accent)); transform-origin: left; transform: scaleX(0); animation: sn-fill 3s var(--sn-off) cubic-bezier(0.3, 0.1, 0.3, 1) forwards; }
+.sn-caption { margin-top: -12px; font-size: 11px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted); opacity: 0; animation: sn-fade 0.6s calc(var(--sn-off) + 0.5s) ease forwards; }
+
+@keyframes sn-reveal { to { clip-path: inset(0 0 0 0); } }
+@keyframes sn-travel { from { transform: translateX(0); } to { transform: translateX(var(--sn-w, 230px)); } }
+@keyframes sn-leave { to { transform: translateX(calc(var(--sn-w, 230px) + 40px)) translateY(-30px); opacity: 0; } }
+@keyframes sn-scribble { from { transform: rotate(-4deg) translateY(1px); } to { transform: rotate(5deg) translateY(-3px); } }
+@keyframes sn-drop {
+  0% { transform: translateY(-14px) scale(0.2); opacity: 0; }
+  60% { transform: translateY(0) scale(1.3); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes sn-fill { to { transform: scaleX(1); } }
+@keyframes sn-fade { to { opacity: 1; } }
+
 @media (prefers-reduced-motion: reduce) {
-  .sn-mark .sn-s, .sn-mark .sn-line, .sn-mark .sn-dot { animation: none !important; }
+  .sn-mark .sn-ink, .sn-mark .sn-pen { animation: none !important; }
+  .sn-name { clip-path: none; animation: none; }
+  .sn-penbox { display: none; }
+  .sn-flourish path { stroke-dashoffset: 0; animation: none; }
+  .sn-flourish circle { opacity: 1; animation: none; }
 }

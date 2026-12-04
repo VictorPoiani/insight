@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronRight } from 'lucide-react';
 
 /**
@@ -42,7 +43,13 @@ export function ContextMenuProvider({ children }: { children: React.ReactNode })
   return (
     <Ctx.Provider value={{ open }}>
       {children}
-      {menu && <MenuPanel x={menu.x} y={menu.y} items={menu.items} title={menu.title} onClose={() => setMenu(null)} />}
+      {menu &&
+        typeof document !== 'undefined' &&
+        // portal na raiz do app: o menu não fica preso (nem cortado) dentro da barra lateral ou do canvas
+        createPortal(
+          <MenuPanel x={menu.x} y={menu.y} items={menu.items} title={menu.title} onClose={() => setMenu(null)} />,
+          document.querySelector('.nb-app') || document.body
+        )}
     </Ctx.Provider>
   );
 }

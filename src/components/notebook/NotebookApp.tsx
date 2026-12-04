@@ -80,6 +80,9 @@ import { NoteEditor } from './editor/NoteEditor';
 import { ProjectHome } from './projects/ProjectHome';
 import { MapStudio } from './map/MapStudio';
 import { CANVAS_CMD_EVENT, CANVAS_FRAMES_EVENT, CanvasStudio } from './canvas/CanvasStudio';
+import dynamicImport from 'next/dynamic';
+import { SHEET_MAX_COLS, SHEET_MAX_ROWS, addr as sheetAddr, sheetToMarkdown, type SheetData } from '@/lib/notebook/sheet';
+const SheetStudio = dynamicImport(() => import('./sheet/SheetStudio').then((m) => m.SheetStudio), { ssr: false });
 import { TrashDialog } from './trash/TrashDialog';
 import { AssetLibrary } from './assets/AssetLibrary';
 import { BackupDialog } from './backup/BackupDialog';
@@ -401,6 +404,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   const codex = useCodex(viewer.id);
   const [trashOpen, setTrashOpen] = useState(false);
   const [libOpen, setLibOpen] = useState(false);
+  const lastUrl = useRef('');
   // quadros do canvas aberto (âncoras da paleta)
   const [canvasFrames, setCanvasFrames] = useState<{ id: string; frames: { id: string; label: string }[] }>({ id: '', frames: [] });
   useEffect(() => {
@@ -496,7 +500,68 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     if (view === 'note' && activeId) url.searchParams.set('n', activeId);
     else url.searchParams.delete('n');
     window.history.replaceState(window.history.state, '', url.toString());
+    lastUrl.current = url.toString();
   }, [tabs, activeId, recent, view]);
+
+  // ---------------------------------------------------------------- botão Voltar
+  // Dentro do Sonnet o Voltar (celular, navegador, gesto) nunca leva para fora:
+  // fecha o que está aberto por cima, volta à nota anterior ou não faz nada.
+  // Sair do Sonnet só pela logo ou pelo botão "Voltar ao Insight".
+  const navStack = useRef<{ view: MainView; id: string | null }[]>([]);
+  const fromBack = useRef(false);
+  useEffect(() => {
+    if (fromBack.current) {
+      fromBack.current = false;
+      return;
+    }
+    const top = navStack.current[navStack.current.length - 1];
+    if (top && top.view === view && top.id === activeId) return;
+    navStack.current.push({ view, id: activeId });
+    if (navStack.current.length > 60) navStack.current.shift();
+  }, [view, activeId]);
+  const backState = useRef<() => void>(() => undefined);
+  backState.current = () => {
+    const overlay = document.querySelector('.nb-app .nb-ctx, .nb-app .nb-modal-back, .nb-app [role="dialog"]');
+    if (overlay) {
+      (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return;
+    }
+    if (palette) return setPalette(null);
+    if (picker) return setPicker(null);
+    if (libOpen) return setLibOpen(false);
+    if (trashOpen) return setTrashOpen(false);
+    if (menuOpen) return setMenuOpen(false);
+    const mobile = window.matchMedia('(max-width: 767px)').matches;
+    if (mobile && right) return setRight(false);
+    if (mobile && left) return setLeft(null);
+    if (immersive) return setImmersive(false);
+    if (split) return setSplit(null);
+    const st = navStack.current;
+    while (st.length > 1) {
+      st.pop();
+      const prev = st[st.length - 1];
+      if (prev.id && !api.items[prev.id]) continue;
+      fromBack.current = true;
+      if (prev.id) setActiveId(prev.id);
+      setView(prev.view);
+      return;
+    }
+    if (view !== 'home') {
+      st.length = 0;
+      setView('home');
+    }
+  };
+  useEffect(() => {
+    const trap = () => window.history.pushState({ ...(window.history.state || {}), nbTrap: true }, '', lastUrl.current || window.location.href);
+    if (!window.history.state?.nbTrap) trap();
+    const onPop = () => {
+      backState.current();
+      trap();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   // itens apagados / na lixeira somem das abas (derivado, sem efeito com setState)
   const isLive = (id: string | null) => !!id && !!api.items[id] && !api.items[id].archived_at;
@@ -630,6 +695,25 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     },
     [activeId, api.items, createAndOpen, open, titleIndex]
   );
+
+  // "Converter em planilha" na barra de tabela do editor
+  useEffect(() => {
+    const onConvert = async (e: Event) => {
+      const rows = (e as CustomEvent<{ rows: string[][] }>).detail?.rows;
+      if (!rows?.length) return;
+      const cur = activeId ? api.items[activeId] : null;
+      const parentId = cur ? (cur.kind === 'folder' ? cur.id : cur.parent_id) : null;
+      const item = await api.create({ template: 'sheet', parentId, title: cur ? `Tabela — ${cur.title}`.slice(0, 200) : 'Planilha' });
+      if (!item) return;
+      const cols = Math.min(SHEET_MAX_COLS, Math.max(12, ...rows.map((r) => r.length)));
+      const sheet: SheetData = { rows: Math.min(SHEET_MAX_ROWS, Math.max(50, rows.length + 10)), cols, cells: {}, colW: {}, header: true };
+      rows.forEach((r, ri) => r.forEach((v, ci) => { if (v.trim() && ci < cols) sheet.cells[sheetAddr(ri, ci)] = { v: v.trim(), ...(ri === 0 ? { b: true } : {}) }; }));
+      api.update(item.id, { data: { ...item.data, sheet }, content: sheetToMarkdown(sheet) });
+      open(item.id);
+    };
+    window.addEventListener('nb-table-to-sheet', onConvert);
+    return () => window.removeEventListener('nb-table-to-sheet', onConvert);
+  }, [activeId, api, open]);
 
   const openDaily = useCallback(async () => {
     const today = isoToday();
@@ -934,6 +1018,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   const renderSplitItem = (it: NotebookItem) => {
     if (it.template === 'canvas')
       return <CanvasStudio key={`split-${it.id}-${reloadKey}`} item={it} api={api} path={[]} onOpen={open} onRename={(t) => void rename(it.id, t)} role={viewer.role} level={viewer.contributor_level} entriesApi={entriesApi} onOpenEntry={readMore} />;
+    if (it.template === 'sheet') return <SheetStudio key={`split-${it.id}-${reloadKey}`} item={it} api={api} onRename={(t) => void rename(it.id, t)} />;
     if (it.template === 'map')
       return <MapStudio key={`split-${it.id}-${reloadKey}`} item={it} api={api} path={[]} onOpen={open} onRename={(t) => void rename(it.id, t)} role={viewer.role} level={viewer.contributor_level} />;
     if (it.template === 'mindmap' && NOTEBOOK_FEATURES.studio)
@@ -1034,6 +1119,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     { id: 'new', group: 'Criar', label: 'Nova nota', icon: ic(FilePlus2), shortcut: 'Ctrl+N', run: () => void newInContext() },
     { id: 'project', group: 'Criar', label: 'Novo projeto', icon: ic(FolderPlus), run: () => setProjectDialog(true) },
     { id: 'template', group: 'Criar', label: 'Novo a partir de modelo', icon: ic(LayoutTemplate), run: () => setPicker({ parentId: null }) },
+    { id: 'sheet', group: 'Criar', label: 'Nova planilha', icon: <Glyph name="sheet" />, keywords: 'tabela excel sheets calculo formula', run: () => void newInContext('sheet') },
     { id: 'canvas', group: 'Criar', label: 'Novo canvas', icon: <Glyph name="canvas" />, keywords: 'quadro obsidian cartoes', run: () => void newInContext('canvas') },
     { id: 'capture', group: 'Criar', label: 'Capturar ideia na Caixa de entrada', icon: ic(Inbox), shortcut: 'Ctrl+Alt+N', keywords: 'inbox rapida quick', run: () => window.dispatchEvent(new Event(QUICK_CAPTURE_EVENT)) },
     ...(noteOpen && active!.kind === 'note' ? [{ id: 'proof', group: 'Nota atual', label: 'Prova final (como o leitor vai ver)', icon: ic(Eye), shortcut: 'Ctrl+Alt+R', keywords: 'leitura preview previa diagramacao', run: () => setProof(active!.id) }] : []),
@@ -1320,21 +1406,10 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
               </RibbonBtn>
             </span>
             <div className="flex-1 nb-ribbon-desktop" />
-            <Link href={`/u/${encodeURIComponent(viewer.username)}`} title="Seu perfil" className="nb-ribbon-desktop">
-              {viewer.avatar_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={viewer.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover border border-[var(--nb-line)]" />
-              ) : (
-                <span className="w-8 h-8 rounded-full grid place-items-center bg-[var(--nb-pane-2)] text-xs font-bold">
-                  {(viewer.display_name || viewer.username || '?')[0].toUpperCase()}
-                </span>
-              )}
+            {/* saída do Sonnet: só a logo (acima) e este botão */}
+            <Link href="/" title="Voltar ao Insight" aria-label="Voltar ao Insight" className="nb-ribbon-btn nb-ribbon-exit [&>svg]:w-[18px] [&>svg]:h-[18px]">
+              <ArrowLeft />
             </Link>
-            <span className="md:hidden">
-              <Link href="/" title="Voltar ao Insight" className="nb-ribbon-btn [&>svg]:w-[18px] [&>svg]:h-[18px]">
-                <ArrowLeft />
-              </Link>
-            </span>
           </nav>
         )}
 
@@ -1541,6 +1616,10 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
               />
             )}
 
+            {shown === 'note' && active?._full && active.template === 'sheet' && (
+              <SheetStudio key={`${active.id}-${reloadKey}`} item={active} api={api} onRename={(t) => void rename(active.id, t)} />
+            )}
+
             {shown === 'note' && active?._full && active.template === 'canvas' && (
               <CanvasStudio
                 key={`${active.id}-${reloadKey}`}
@@ -1556,7 +1635,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
               />
             )}
 
-            {shown === 'note' && active?._full && active.template !== 'chapter' && active.template !== 'map' && active.template !== 'canvas' && !(active.template === 'mindmap' && NOTEBOOK_FEATURES.studio) && (
+            {shown === 'note' && active?._full && active.template !== 'chapter' && active.template !== 'map' && active.template !== 'canvas' && active.template !== 'sheet' && !(active.template === 'mindmap' && NOTEBOOK_FEATURES.studio) && (
               <div className="nb-scroll absolute inset-0 overflow-y-auto">
                 {active.template === 'book' ? (
                   <BookDashboard

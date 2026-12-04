@@ -258,7 +258,7 @@ export function WorldPulse({
   if (sheet.use !== 'escrita' && !(live.data as Record<string, unknown> | undefined)?.rpg) tips.push({ id: 'rpg', text: 'Vai mestrar neste mundo? A Mesa guarda campanhas, jogadores e o diário das sessões.', action: 'Abrir a Mesa', run: () => onTab('mesa') });
 
   return (
-    <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
+    <div className="nb-cols grid gap-x-12 gap-y-10 md:grid-cols-2">
       <section aria-label="Progresso do Codex">
         <h3 className="nb-wb-h">Quanto do mundo já está escrito</h3>
         {verbetes.length ? (

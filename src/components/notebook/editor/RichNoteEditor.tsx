@@ -631,6 +631,13 @@ const Sep = () => <span className="w-px h-5 mx-1 bg-[var(--nb-line)] shrink-0" a
 
 function Toolbar({ editor, uploading, onImage, onAddProp }: { editor: Editor; uploading: boolean; onImage: () => void; onAddProp: () => void }) {
   const [, force] = useState(0);
+  const [tablePick, setTablePick] = useState(false);
+  useEffect(() => {
+    if (!tablePick) return;
+    const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest?.('.nb-tpick')) setTablePick(false); };
+    const t = setTimeout(() => document.addEventListener('click', close), 0);
+    return () => { clearTimeout(t); document.removeEventListener('click', close); };
+  }, [tablePick]);
   useEffect(() => {
     const f = () => force((n) => n + 1);
     editor.on('transaction', f);
@@ -698,9 +705,19 @@ function Toolbar({ editor, uploading, onImage, onAddProp }: { editor: Editor; up
         <MessageSquareQuote />
       </Btn>
       <Sep />
-      <Btn label="Tabela" active={editor.isActive('table')} onClick={() => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>
-        <Table2 />
-      </Btn>
+      <span className="relative">
+        <Btn label="Tabela" active={editor.isActive('table') || tablePick} onClick={() => setTablePick((v) => !v)}>
+          <Table2 />
+        </Btn>
+        {tablePick && (
+          <TablePicker
+            onPick={(rows, cols) => {
+              setTablePick(false);
+              c().insertTable({ rows, cols, withHeaderRow: true }).run();
+            }}
+          />
+        )}
+      </span>
       <Btn label="Bloco de código" active={editor.isActive('codeBlock')} onClick={() => c().toggleCodeBlock().run()}>
         <Code2 />
       </Btn>
@@ -730,33 +747,168 @@ function Toolbar({ editor, uploading, onImage, onAddProp }: { editor: Editor; up
   );
 }
 
+function tableCtx(editor: Editor) {
+  const { $from } = editor.state.selection;
+  let table = -1, row = -1, cell = -1;
+  for (let d = $from.depth; d > 0; d--) {
+    const n = $from.node(d).type.name;
+    if (cell < 0 && (n === 'tableCell' || n === 'tableHeader')) cell = d;
+    else if (row < 0 && n === 'tableRow') row = d;
+    else if (n === 'table') { table = d; break; }
+  }
+  if (table < 0 || row < 0 || cell < 0) return null;
+  return {
+    node: $from.node(table),
+    pos: $from.before(table),
+    rowIdx: $from.index(table),
+    colIdx: $from.index(row),
+  };
+}
+
+function rewriteTable(editor: Editor, fn: (rows: import('@tiptap/pm/model').Node[], hasHead: boolean, ctx: NonNullable<ReturnType<typeof tableCtx>>) => import('@tiptap/pm/model').Node[] | null) {
+  const ctx = tableCtx(editor);
+  if (!ctx) return;
+  const rows: import('@tiptap/pm/model').Node[] = [];
+  ctx.node.forEach((r) => rows.push(r));
+  const first = rows[0];
+  const hasHead = !!first && first.childCount > 0 && first.firstChild!.type.name === 'tableHeader';
+  const next = fn(rows, hasHead, ctx);
+  if (!next) return;
+  const tbl = ctx.node.type.create(ctx.node.attrs, next);
+  editor.view.dispatch(editor.state.tr.replaceWith(ctx.pos, ctx.pos + ctx.node.nodeSize, tbl));
+  editor.commands.focus();
+}
+
+const cellText = (r: import('@tiptap/pm/model').Node, i: number) => (i < r.childCount ? r.child(i).textContent.trim() : '');
+const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+function cmpCells(a: string, b: string) {
+  if (!a && b) return 1;
+  if (a && !b) return -1;
+  const na = Number(a.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, ''));
+  const nb = Number(b.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, ''));
+  if (/\d/.test(a) && /\d/.test(b) && !Number.isNaN(na) && !Number.isNaN(nb) && /^[\s\d.,%R$-]+$/.test(a + b)) return na - nb;
+  return collator.compare(a, b);
+}
+
 function TableBar({ editor }: { editor: Editor }) {
+  useEditorTick(editor);
   const c = () => editor.chain().focus();
-  const item = (label: string, icon: React.ReactNode, run: () => void, danger = false) => (
+  const sort = (dir: 1 | -1) =>
+    rewriteTable(editor, (rows, hasHead, ctx) => {
+      const head = hasHead ? rows.slice(0, 1) : [];
+      const body = rows.slice(head.length);
+      body.sort((a, b) => dir * cmpCells(cellText(a, ctx.colIdx), cellText(b, ctx.colIdx)));
+      return [...head, ...body];
+    });
+  const move = (delta: -1 | 1) =>
+    rewriteTable(editor, (rows, hasHead, ctx) => {
+      const to = ctx.rowIdx + delta;
+      const min = hasHead ? 1 : 0;
+      if (ctx.rowIdx < min || to < min || to >= rows.length) return null;
+      const next = rows.slice();
+      [next[ctx.rowIdx], next[to]] = [next[to], next[ctx.rowIdx]];
+      return next;
+    });
+  const dup = () =>
+    rewriteTable(editor, (rows, hasHead, ctx) => {
+      if (hasHead && ctx.rowIdx === 0) return null;
+      const next = rows.slice();
+      next.splice(ctx.rowIdx + 1, 0, rows[ctx.rowIdx].copy(rows[ctx.rowIdx].content));
+      return next;
+    });
+  const ctx = tableCtx(editor);
+  const info = ctx ? `${ctx.node.childCount} × ${ctx.node.firstChild?.childCount ?? 0}` : '';
+  const btn = (label: string, icon: React.ReactNode, run: () => void, danger = false) => (
     <button
       type="button"
+      title={label}
+      aria-label={label}
       onMouseDown={(e) => e.preventDefault()}
       onClick={run}
-      className={`flex items-center gap-1 h-7 px-2 rounded-md text-[11px] font-semibold ${
+      className={`grid place-items-center h-7 min-w-7 px-1.5 rounded-md text-[11px] font-bold ${
         danger ? 'text-red-400 hover:bg-red-500/10' : 'text-[var(--nb-ink-2)] hover:bg-[var(--nb-pane-2)] hover:text-[var(--nb-ink)]'
-      } [&>svg]:w-3.5 [&>svg]:h-3.5`}
+      } [&>svg]:w-4 [&>svg]:h-4`}
     >
       {icon}
-      {label}
     </button>
   );
+  const sep = <span className="w-px h-4 mx-1 bg-[var(--nb-line)]" />;
+  const grp = (t: string) => <span className="text-[9.5px] font-black uppercase tracking-wider text-[var(--nb-ink-3)] ml-1 mr-0.5">{t}</span>;
   return (
     <div className="nb-rich-tablebar" role="toolbar" aria-label="Tabela">
-      <span className="text-[10px] font-black uppercase tracking-wider text-[var(--nb-ink-3)] mr-1">Tabela</span>
-      {item('Linha acima', <Rows3 />, () => c().addRowBefore().run())}
-      {item('Linha abaixo', <Rows3 />, () => c().addRowAfter().run())}
-      {item('Coluna à esquerda', <Columns3 />, () => c().addColumnBefore().run())}
-      {item('Coluna à direita', <Columns3 />, () => c().addColumnAfter().run())}
-      {item('Cabeçalho', <SquareSplitHorizontal />, () => c().toggleHeaderRow().run())}
-      {item('Tirar linha', <Minus />, () => c().deleteRow().run())}
-      {item('Tirar coluna', <Minus />, () => c().deleteColumn().run())}
-      {item('Apagar tabela', <Trash2 />, () => c().deleteTable().run(), true)}
+      <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-[var(--nb-ink-3)] mr-1 [&>svg]:w-3.5 [&>svg]:h-3.5">
+        <Table2 /> {info}
+      </span>
+      {sep}
+      {grp('Linha')}
+      {btn('Inserir linha acima', <span>↥+</span>, () => c().addRowBefore().run())}
+      {btn('Inserir linha abaixo', <span>↧+</span>, () => c().addRowAfter().run())}
+      {btn('Mover linha para cima', <span>↑</span>, () => move(-1))}
+      {btn('Mover linha para baixo', <span>↓</span>, () => move(1))}
+      {btn('Duplicar linha', <span>⧉</span>, dup)}
+      {btn('Excluir linha', <Minus />, () => c().deleteRow().run(), true)}
+      {sep}
+      {grp('Coluna')}
+      {btn('Inserir coluna à esquerda', <span>⇤+</span>, () => c().addColumnBefore().run())}
+      {btn('Inserir coluna à direita', <span>+⇥</span>, () => c().addColumnAfter().run())}
+      {btn('Ordenar coluna A → Z', <span>A↓Z</span>, () => sort(1))}
+      {btn('Ordenar coluna Z → A', <span>Z↓A</span>, () => sort(-1))}
+      {btn('Excluir coluna', <Minus />, () => c().deleteColumn().run(), true)}
+      {sep}
+      {btn(editor.isActive('tableHeader') ? 'Tirar cabeçalho' : 'Linha de cabeçalho', <SquareSplitHorizontal />, () => c().toggleHeaderRow().run())}
+      {btn('Converter em planilha (com fórmulas)', <span className="text-[#16a34a]">⊞ Planilha</span>, () => {
+        const t = tableCtx(editor);
+        if (!t) return;
+        const rows: string[][] = [];
+        t.node.forEach((r) => {
+          const row: string[] = [];
+          r.forEach((cell) => row.push(cell.textContent));
+          rows.push(row);
+        });
+        window.dispatchEvent(new CustomEvent('nb-table-to-sheet', { detail: { rows } }));
+      })}
+      {btn('Apagar tabela', <Trash2 />, () => c().deleteTable().run(), true)}
     </div>
+  );
+}
+
+function TablePicker({ onPick }: { onPick: (rows: number, cols: number) => void }) {
+  const [h, setH] = useState<[number, number]>([2, 2]);
+  const ref = useRef<HTMLSpanElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  useEffect(() => {
+    const anchor = ref.current?.parentElement?.getBoundingClientRect();
+    if (!anchor) return;
+    const w = 190;
+    setPos({ top: anchor.bottom + 6, left: Math.max(8, Math.min(window.innerWidth - w - 8, anchor.left + anchor.width / 2 - w / 2)) });
+  }, []);
+  const anchorEl = <span ref={ref} hidden />;
+  const panel = (
+    <div className="nb-tpick" style={pos ? { top: pos.top, left: pos.left } : { visibility: 'hidden' }} onMouseDown={(e) => e.preventDefault()}>
+      <div className="nb-tpick-grid">
+        {Array.from({ length: 64 }, (_, i) => {
+          const r = Math.floor(i / 8), col = i % 8;
+          return (
+            <button
+              key={i}
+              type="button"
+              data-on={r <= h[0] && col <= h[1] ? '' : undefined}
+              onMouseEnter={() => setH([r, col])}
+              onFocus={() => setH([r, col])}
+              onClick={() => onPick(r + 1, col + 1)}
+              aria-label={`${r + 1} linhas por ${col + 1} colunas`}
+            />
+          );
+        })}
+      </div>
+      <p>{h[0] + 1} × {h[1] + 1}</p>
+    </div>
+  );
+  return (
+    <>
+      {anchorEl}
+      {typeof document !== 'undefined' && createPortal(panel, document.querySelector('.nb-app') || document.body)}
+    </>
   );
 }
 

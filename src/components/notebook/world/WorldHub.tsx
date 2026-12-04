@@ -292,7 +292,7 @@ function Overview({
       <WorldSheetPanel project={project} />
       <WorldPulse project={project} entries={entries} inside={inside} cats={cats} onTab={onTab} onCat={onCat} />
 
-      <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
+      <div className="nb-cols grid gap-x-12 gap-y-10 md:grid-cols-2">
         <section>
           <h3 className="nb-world-h3">Codex</h3>
           <ul className="nb-world-toc">
@@ -590,7 +590,7 @@ function Codex({
             <div className="nb-codex-listhead">
               <div className="min-w-0">
                 <p className="nb-world-kicker">{q.trim() ? 'Busca' : current?.parent_id ? w.codex.cats[current.parent_id]?.name : 'Codex'}</p>
-                <h2 className="nb-world-serif text-[30px] leading-tight sm:truncate">{q.trim() ? `“${q.trim()}”` : cat === '__loose' ? 'Menções fora do Codex' : current?.name || 'Todos os verbetes'}</h2>
+                <h2 className="nb-world-serif text-[30px] leading-[1.25] pb-[0.08em] sm:truncate">{q.trim() ? `“${q.trim()}”` : cat === '__loose' ? 'Menções fora do Codex' : current?.name || 'Todos os verbetes'}</h2>
               </div>
               <div className="flex items-center gap-3 shrink-0">
                 {current && (

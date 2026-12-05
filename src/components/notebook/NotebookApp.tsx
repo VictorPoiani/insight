@@ -372,6 +372,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api.loading]);
   const [tabs, setTabs] = useState<string[]>([]);
+  const [tabMenu, setTabMenu] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [view, setView] = useState<MainView>('home');
   const [left, setLeft] = useState<LeftMode>('files');
@@ -554,13 +555,22 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   };
   useEffect(() => {
     const trap = () => window.history.pushState({ ...(window.history.state || {}), nbTrap: true }, '', lastUrl.current || window.location.href);
-    if (!window.history.state?.nbTrap) trap();
+    // só na primeira interação: fora da hidratação e com gesto do usuário (o navegador ignora entradas sem gesto)
+    const arm = () => {
+      if (!window.history.state?.nbTrap) trap();
+    };
+    window.addEventListener('pointerdown', arm, { once: true, capture: true });
+    window.addEventListener('keydown', arm, { once: true, capture: true });
     const onPop = () => {
       backState.current();
       trap();
     };
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('pointerdown', arm, { capture: true });
+      window.removeEventListener('keydown', arm, { capture: true });
+    };
   }, []);
 
   // itens apagados / na lixeira somem das abas (derivado, sem efeito com setState)
@@ -587,7 +597,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     (id: string) => {
       // (item recém-criado pode ainda não estar no estado: abas ignoram ids inexistentes)
       if (!id) return;
-      setTabs((t) => (t.includes(id) ? t : [...t, id].slice(-12)));
+      setTabs((t) => (t.includes(id) ? t : [...t, id].slice(window.innerWidth < 768 ? -5 : -8)));
       setActiveId(id);
       setView('note');
       setRecent((r) => [id, ...r.filter((x) => x !== id)].slice(0, 15));
@@ -1484,12 +1494,42 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                   </div>
                 );
               })}
+              {liveTabs.length > 1 && (
+                <div className="nb-tabswitch md:hidden">
+                  <button type="button" aria-label={`Abas abertas (${liveTabs.length})`} aria-expanded={tabMenu} onClick={() => setTabMenu((v) => !v)}>
+                    {liveTabs.length}
+                  </button>
+                  {tabMenu && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setTabMenu(false)} />
+                      <div className="nb-tabswitch-pop" role="menu">
+                        <p>Abas abertas</p>
+                        {liveTabs.map((id) => {
+                          const it = api.items[id];
+                          if (!it) return null;
+                          return (
+                            <div key={id} className="nb-tabswitch-row" data-active={shown === 'note' && id === activeId}>
+                              <button type="button" role="menuitem" onClick={() => (setTabMenu(false), open(id))}>
+                                <span className="text-[13px]">{itemIcon(it)}</span>
+                                <span className="truncate">{it.title}</span>
+                              </button>
+                              <button type="button" aria-label={`Fechar ${it.title}`} onClick={() => closeTab(id)}>
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
               <button
                 type="button"
                 title="Nova nota (Ctrl+N)"
                 aria-label="Nova nota"
                 onClick={() => void newInContext()}
-                className="self-center ml-1 p-1.5 rounded-md text-[var(--nb-ink-3)] hover:text-[var(--nb-ink)] hover:bg-[var(--nb-pane-2)]"
+                className="nb-tabs-new self-center ml-1 p-1.5 rounded-md text-[var(--nb-ink-3)] hover:text-[var(--nb-ink)] hover:bg-[var(--nb-pane-2)]"
               >
                 <FilePlus2 className="w-3.5 h-3.5" />
               </button>

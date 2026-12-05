@@ -246,6 +246,8 @@ export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immer
   const [paging, setPaging] = useState<{ pages: number; current: number; fill: number; full: boolean }>({ pages: 1, current: 1, fill: 0, full: false });
   const [dismissed, setDismissed] = useState<Set<number>>(new Set());
   const pagingTimer = useRef<number | null>(null);
+  // o aviso de página cheia só aparece depois que a pessoa escreve nesta abertura
+  const [wroteHere, setWroteHere] = useState(false);
   const editorRefW = useRef<Editor | null>(null);
   const measure = useCallback(() => {
     const ed = editorRefW.current;
@@ -368,6 +370,16 @@ export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immer
     []
   );
   const showImageMenu = useCallback(({ editor: e }: { editor: Editor }) => e.isActive('image'), []);
+  useEffect(() => {
+    if (!editor || wroteHere) return;
+    const onTx = ({ transaction }: { transaction: import('@tiptap/pm/state').Transaction }) => {
+      if (transaction.docChanged && editor.isFocused) setWroteHere(true);
+    };
+    editor.on('transaction', onTx);
+    return () => {
+      editor.off('transaction', onTx);
+    };
+  }, [editor, wroteHere]);
   useEffect(() => {
     if (!editor) return;
     measure();
@@ -611,7 +623,7 @@ export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immer
         </div>
 
         {/* página cheia: recomenda começar outra */}
-        {editor && paging.full && !dismissed.has(paging.current) && (
+        {editor && wroteHere && paging.full && !dismissed.has(paging.current) && (
           <div className="nb-page-full" role="status">
             <span className="w-8 h-8 shrink-0 grid place-items-center rounded-lg bg-amber-500/15 text-amber-500">
               <FilePlus2 className="w-4 h-4" />

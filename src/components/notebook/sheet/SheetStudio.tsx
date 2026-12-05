@@ -232,6 +232,18 @@ export function SheetStudio({ item, api, onRename }: { item: NotebookItem; api: 
     if (mod && k.toLowerCase() === 'i') return e.preventDefault(), toggle('i');
     if (mod && k.toLowerCase() === 'a') return e.preventDefault(), setSel({ a: { r: 0, c: 0 }, f: { r: data.rows - 1, c: data.cols - 1 } });
     if (mod && k.toLowerCase() === 'd') return e.preventDefault(), fillDown();
+    if (mod && k.toLowerCase() === 'r') return e.preventDefault(), fillRight();
+    if (mod && k === '\\') return e.preventDefault(), setCells((cell) => (cell.v ? { v: cell.v } : null));
+    if (e.altKey && e.shiftKey && e.code === 'Digit5') return e.preventDefault(), toggle('s');
+    if (mod && e.shiftKey) {
+      const fmtKey: Record<string, NumFmt> = { Digit1: 'num', Digit4: 'brl', Digit5: 'pct', Digit6: 'int', Digit0: 'auto' };
+      if (fmtKey[e.code]) return e.preventDefault(), setFmt(fmtKey[e.code]);
+      const al: Record<string, Align> = { KeyL: 'l', KeyE: 'c', KeyR: 'r' };
+      if (al[e.code]) return e.preventDefault(), setAlign(al[e.code]);
+    }
+    if (k === ' ' && e.shiftKey && !mod) return e.preventDefault(), setSel({ a: { r: sel.a.r, c: 0 }, f: { r: sel.f.r, c: data.cols - 1 } });
+    if (k === ' ' && mod) return e.preventDefault(), setSel({ a: { r: 0, c: sel.a.c }, f: { r: data.rows - 1, c: sel.f.c } });
+    if (k === 'Escape' && pop) return e.preventDefault(), setPop(null);
     if (k.startsWith('Arrow')) {
       e.preventDefault();
       const step = mod ? 1000 : 1;
@@ -278,6 +290,15 @@ export function SheetStudio({ item, api, onRename }: { item: NotebookItem; api: 
       const src = data.cells[addr(n.r1, c)];
       return src ? { ...src, v: shiftFormula(src.v, r - n.r1, 0) } : null;
     }, { ...n, r1: n.r1 + 1 });
+  };
+
+  const fillRight = () => {
+    const n = norm(sel);
+    if (n.c1 === n.c2) return;
+    setCells((_cell, r, c) => {
+      const src = data.cells[addr(r, n.c1)];
+      return src ? { ...src, v: shiftFormula(src.v, 0, c - n.c1) } : null;
+    }, { ...n, c1: n.c1 + 1 });
   };
 
   // ------------------------------------------------------------ linhas e colunas
@@ -636,6 +657,9 @@ export function SheetStudio({ item, api, onRename }: { item: NotebookItem; api: 
           {pop === 'fx' && (
             <div className="nb-sh-pop nb-sh-fx" role="menu">
               <p className="nb-sh-fxhint">Comece com “=”. Separe argumentos com “;”. Clique numa célula enquanto escreve para inserir o endereço.</p>
+              <p className="nb-sh-fxhint">
+                <b>Atalhos:</b> Ctrl+B/I negrito/itálico · Alt+Shift+5 tachado · Ctrl+Shift+4 R$ · Ctrl+Shift+5 % · Ctrl+Shift+1 número · Ctrl+Shift+L/E/R alinhar · Ctrl+D/R preencher ↓/→ · Ctrl+\ limpar formato · Shift+Espaço linha · Ctrl+Espaço coluna · Ctrl+setas pular · F2 editar
+              </p>
               {SHEET_FUNCTIONS.map(([name, desc, ex]) => (
                 <button
                   key={name}

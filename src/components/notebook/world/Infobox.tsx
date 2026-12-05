@@ -278,7 +278,7 @@ export function RefList({ refs, multi, label, onChange, onOpen }: { refs: string
             placeholder="Buscar verbete…"
             aria-label={`Buscar verbete para ${label}`}
           />
-          <div role="listbox">
+          <div role="listbox" aria-label="Verbetes encontrados">
             {results.map((e, i) => (
               <button key={e.id} type="button" role="option" aria-selected={i === sel} onMouseEnter={() => setSel(i)} onClick={() => add(e.id)}>
                 {e.title}

@@ -465,7 +465,7 @@ export function RichNoteEditor({ item, titles, titleExists, onChange, onOpenLink
     contentType: 'markdown',
     immediatelyRender: false,
     editorProps: {
-      attributes: { class: variant === 'poem' ? 'nb-rich-doc nb-poem' : 'nb-rich-doc', spellcheck: 'true' },
+      attributes: { class: variant === 'poem' ? 'nb-rich-doc nb-poem' : 'nb-rich-doc', spellcheck: 'true', 'aria-label': variant === 'poem' ? 'Texto do poema' : 'Texto da nota' },
       handleClickOn: (_view, _pos, node, _nodePos, event) => {
         if (node.type.name === 'wikiLink') {
           event.preventDefault();

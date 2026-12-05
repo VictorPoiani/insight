@@ -81,6 +81,7 @@ import { ProjectHome } from './projects/ProjectHome';
 import { MapStudio } from './map/MapStudio';
 import { CANVAS_CMD_EVENT, CANVAS_FRAMES_EVENT, CanvasStudio } from './canvas/CanvasStudio';
 import dynamicImport from 'next/dynamic';
+import { createPortal } from 'react-dom';
 import { SHEET_MAX_COLS, SHEET_MAX_ROWS, addr as sheetAddr, sheetToMarkdown, type SheetData } from '@/lib/notebook/sheet';
 const SheetStudio = dynamicImport(() => import('./sheet/SheetStudio').then((m) => m.SheetStudio), { ssr: false });
 import { TrashDialog } from './trash/TrashDialog';
@@ -449,7 +450,8 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
       const l = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null');
       const small = window.innerWidth < 1024;
       if (l) {
-        setLeft(small ? null : l.left ?? 'files');
+        // Arquivos (ou fechado) é o estado de repouso; Busca e Pendências não voltam sozinhas ao reabrir
+        setLeft(small ? null : l.left === null ? null : 'files');
         setRight(small ? false : !!l.right);
         setSideHidden(!!l.sideHidden);
         if (!small && l.split && (l.split.kind === 'item' || l.split.kind === 'entry') && typeof l.split.id === 'string') setSplit(l.split);
@@ -1499,7 +1501,8 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                   <button type="button" aria-label={`Abas abertas (${liveTabs.length})`} aria-expanded={tabMenu} onClick={() => setTabMenu((v) => !v)}>
                     {liveTabs.length}
                   </button>
-                  {tabMenu && (
+                  {tabMenu &&
+                    createPortal(
                     <>
                       <div className="fixed inset-0 z-40" onClick={() => setTabMenu(false)} />
                       <div className="nb-tabswitch-pop" role="menu">
@@ -1520,7 +1523,8 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                           );
                         })}
                       </div>
-                    </>
+                    </>,
+                    document.querySelector('.nb-app') || document.body
                   )}
                 </div>
               )}

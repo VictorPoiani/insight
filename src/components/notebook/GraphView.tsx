@@ -34,6 +34,8 @@ export function GraphView({ items, activeId, onOpen, local = false, compact = fa
   const [showTags, setShowTags] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const view = useRef({ x: 0, y: 0, k: 1 });
+  // enquadra tudo sozinho até a pessoa mexer (arrastar/zoom); "Centralizar" liga de novo
+  const autoFit = useRef(true);
   const dragging = useRef<{ node: GNode | null; sx: number; sy: number; moved: boolean; panX: number; panY: number } | null>(null);
 
   const graph = useMemo(() => {
@@ -171,8 +173,24 @@ export function GraphView({ items, activeId, onOpen, local = false, compact = fa
         }
         alpha *= 0.985;
       }
+      if (autoFit.current && nodes.length) fit();
       draw();
       raf = requestAnimationFrame(step);
+    };
+
+    const fit = () => {
+      let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+      for (const n of nodes) {
+        x1 = Math.min(x1, n.x - 75); x2 = Math.max(x2, n.x + 75);
+        y1 = Math.min(y1, n.y - n.r - 6); y2 = Math.max(y2, n.y + n.r + 20);
+      }
+      const w = canvas.width / dpr, h = canvas.height / dpr;
+      if (!w || !h) return;
+      const k = Math.max(0.25, Math.min(1.2, (w - 32) / (x2 - x1 || 1), (h - 96) / (y2 - y1 || 1)));
+      const target = { x: -((x1 + x2) / 2) * k, y: -((y1 + y2) / 2) * k + 16, k };
+      const v = view.current;
+      const t = alpha > 0.005 ? 0.25 : 1;
+      view.current = { x: v.x + (target.x - v.x) * t, y: v.y + (target.y - v.y) * t, k: v.k + (target.k - v.k) * t };
     };
 
     const draw = () => {
@@ -199,7 +217,7 @@ export function GraphView({ items, activeId, onOpen, local = false, compact = fa
         ctx.globalAlpha = dim ? 0.25 : 1;
         ctx.fillStyle = n.id === activeId ? hl : n.color;
         ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.arc(n.x, n.y, Math.max(n.r, 4 / k), 0, Math.PI * 2);
         if (n.ghost) {
           ctx.strokeStyle = n.color;
           ctx.stroke();
@@ -212,13 +230,13 @@ export function GraphView({ items, activeId, onOpen, local = false, compact = fa
           ctx.stroke();
           ctx.lineWidth = 1 / k;
         }
-        if (k > 0.7 || n.id === focus || near?.has(n.id)) {
+        if (k > 0.7 || (k > 0.3 && nodes.length <= 40) || n.id === focus || near?.has(n.id)) {
           ctx.globalAlpha = dim ? 0.2 : n.id === focus ? 1 : 0.8;
           ctx.fillStyle = ink;
-          ctx.font = `${n.id === focus ? 700 : 500} ${11 / Math.max(0.8, k)}px ui-sans-serif, system-ui`;
+          ctx.font = `${n.id === focus ? 700 : 500} ${11 / Math.max(0.3, k)}px ui-sans-serif, system-ui`;
           ctx.textAlign = 'center';
           const label = n.label.length > 28 ? `${n.label.slice(0, 27)}…` : n.label;
-          ctx.fillText(label, n.x, n.y + n.r + 12 / Math.max(0.8, k));
+          ctx.fillText(label, n.x, n.y + n.r + 12 / Math.max(0.3, k));
         }
       }
       ctx.globalAlpha = 1;
@@ -289,6 +307,9 @@ export function GraphView({ items, activeId, onOpen, local = false, compact = fa
       v.y = my - ((my - v.y) * nk) / v.k;
       v.k = nk;
     };
+    const stopFit = () => (autoFit.current = false);
+    canvas.addEventListener('pointerdown', stopFit);
+    canvas.addEventListener('wheel', stopFit, { passive: true });
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up);
@@ -297,6 +318,8 @@ export function GraphView({ items, activeId, onOpen, local = false, compact = fa
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      canvas.removeEventListener('pointerdown', stopFit);
+      canvas.removeEventListener('wheel', stopFit);
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
@@ -322,7 +345,7 @@ export function GraphView({ items, activeId, onOpen, local = false, compact = fa
           <Toggle on={showTags} onClick={() => setShowTags((v) => !v)} label="Tags">
             <Tags className="w-3.5 h-3.5" />
           </Toggle>
-          <Toggle on={false} onClick={() => (view.current = { x: 0, y: 0, k: 1 })} label="Centralizar">
+          <Toggle on={false} onClick={() => (autoFit.current = true)} label="Centralizar">
             <Crosshair className="w-3.5 h-3.5" />
           </Toggle>
         </div>

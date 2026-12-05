@@ -2,7 +2,7 @@
 
 import { askText } from '@/lib/ui/feedback';
 import { notify } from '@/lib/ui/feedback';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, EyeOff, Lock, Plus, Search } from 'lucide-react';
 import type { NotebookItem } from '@/lib/notebook/types';
 import { codexData, type CodexCategory } from '@/lib/notebook/codex';
@@ -105,10 +105,29 @@ export function WorldHub({ project, article, body }: { project: NotebookItem; ar
     if (article) w.open(project.id);
   };
 
+  // abas cortadas no celular: degradê dos lados que têm mais abas e a ativa sempre à vista
+  const tabsRef = useRef<HTMLElement>(null);
+  const [tabFade, setTabFade] = useState<'none' | 'left' | 'right' | 'both'>('none');
+  const updateTabFade = useCallback(() => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const l = el.scrollLeft > 4, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setTabFade(l && r ? 'both' : l ? 'left' : r ? 'right' : 'none');
+  }, []);
+  useEffect(() => {
+    const el = tabsRef.current;
+    const b = el?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (el && b) el.scrollTo({ left: Math.max(0, b.offsetLeft - el.offsetLeft - (el.clientWidth - b.offsetWidth) / 2), behavior: 'smooth' });
+    updateTabFade();
+    const ro = el ? new ResizeObserver(updateTabFade) : null;
+    if (el) ro!.observe(el);
+    return () => ro?.disconnect();
+  }, [tab, updateTabFade]);
+
   return (
     <div className="nb-world">
       <header className="nb-world-head">
-        <nav className="nb-world-tabs" aria-label="Seções do mundo">
+        <nav ref={tabsRef} className="nb-world-tabs" aria-label="Seções do mundo" data-fade={tabFade} onScroll={updateTabFade}>
           {TABS.map((t) => (
             <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
               {t.label}

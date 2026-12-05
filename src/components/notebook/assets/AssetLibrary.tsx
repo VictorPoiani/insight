@@ -8,14 +8,14 @@
  * Mover para a lixeira não apaga na hora: o arquivo sai do R2 depois de 30 dias
  * (rotina diária), e pode ser restaurado até lá.
  */
-import { ask as confirmDialog } from '@/lib/ui/feedback';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Copy, ExternalLink, FileAudio, FileText, FileVideo, ImageIcon, Loader2, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { ask as confirmDialog, notify } from '@/lib/ui/feedback';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Copy, ExternalLink, FileAudio, FileText, FileVideo, ImageIcon, Loader2, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import type { NotebookApi } from '@/lib/notebook/useNotebook';
 import type { NotebookEntry } from '@/lib/notebook/entries';
 import { isProject, projectRootOf } from '@/lib/notebook/projects';
-import { formatSize } from '@/lib/notebook/canvasMedia';
+import { CANVAS_FILE, formatSize, uploadCanvasFile, uploadCanvasImage } from '@/lib/notebook/canvasMedia';
 import { itemIcon } from '../FileExplorer';
 import { NbPortal } from '../history/VersionHistory';
 
@@ -56,7 +56,10 @@ export function AssetLibrary({
   onOpen,
   onPick,
   onClose,
+  uploadBudget,
 }: {
+  /** limite por arquivo do nível da pessoa; sem ele a biblioteca não envia */
+  uploadBudget?: number;
   api: NotebookApi;
   profileId: string;
   entries: Record<string, NotebookEntry>;
@@ -75,6 +78,38 @@ export function AssetLibrary({
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [sending, setSending] = useState<{ done: number; total: number } | null>(null);
+  const sendFiles = async (files: File[]) => {
+    if (!uploadBudget || !files.length) return;
+    const target = scope !== 'todos' && scope !== 'nenhum' ? scope : projectId;
+    let ok = 0;
+    setSending({ done: 0, total: files.length });
+    for (const f of files) {
+      try {
+        if (f.type.startsWith('image/')) await uploadCanvasImage(f, { itemId: null, profileId, budgetBytes: uploadBudget, projectId: target });
+        else if (CANVAS_FILE.test(f.type)) await uploadCanvasFile(f, { itemId: null, profileId, budgetBytes: uploadBudget, projectId: target });
+        else throw new Error(`“${f.name}” não é um tipo aceito (imagem, PDF, áudio ou vídeo).`);
+        ok++;
+      } catch (err) {
+        notify(err instanceof Error ? err.message : `Não deu para enviar “${f.name}”.`, 'error');
+      }
+      setSending((x) => (x ? { ...x, done: x.done + 1 } : x));
+    }
+    setSending(null);
+    if (ok) {
+      notify(ok === 1 ? 'Arquivo enviado.' : `${ok} arquivos enviados.`, 'success');
+      setView('todas');
+      void load();
+    }
+  };
+  const uploadBtn = (cls: string) =>
+    uploadBudget && !onPick ? (
+      <button type="button" className={cls} disabled={!!sending} onClick={() => fileRef.current?.click()}>
+        {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+        {sending ? `Enviando ${sending.done + 1} de ${sending.total}…` : 'Enviar arquivos'}
+      </button>
+    ) : null;
 
   const load = useCallback(async () => {
     const { data } = await supabase
@@ -203,6 +238,19 @@ export function AssetLibrary({
               ))}
               <option value="nenhum">Sem projeto</option>
             </select>
+            {view === 'todas' && shown.length > 0 && uploadBtn('nb-lib-up')}
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              hidden
+              accept="image/*,application/pdf,audio/*,video/mp4,video/webm,video/quicktime"
+              onChange={(e) => {
+                const files = Array.from(e.target.files || []);
+                e.target.value = '';
+                void sendFiles(files);
+              }}
+            />
             {view === 'orfas' && shown.length > 0 && (
               <button type="button" className="nb-lib-clean" disabled={busy} onClick={async () => (await confirmDialog({ message: `Mover ${shown.length} ${shown.length === 1 ? 'arquivo sem uso' : 'arquivos sem uso'} para a lixeira? Saem do armazenamento em 30 dias.`, danger: true })) && void setDeleted(shown.map((a) => a.id), true)}>
                 {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />} Limpar {shown.length}
@@ -215,7 +263,17 @@ export function AssetLibrary({
                 <Loader2 className="w-4 h-4 animate-spin" />
               </p>
             )}
-            {assets && !shown.length && <p className="nb-lib-empty">{view === 'orfas' ? 'Nenhum arquivo sem uso.' : view === 'lixeira' ? 'Lixeira vazia.' : 'Nenhum arquivo ainda.'}</p>}
+            {assets && !shown.length && (
+              <div className="nb-lib-empty">
+                <p>{view === 'orfas' ? 'Nenhum arquivo sem uso.' : view === 'lixeira' ? 'Lixeira vazia.' : q || type !== 'todos' || scope === 'nenhum' ? 'Nada com esses filtros.' : scope !== 'todos' ? 'Nenhum arquivo neste projeto ainda.' : 'Nenhum arquivo ainda.'}</p>
+                {view === 'todas' && !q && type === 'todos' && (
+                  <>
+                    <p className="nb-lib-empty-hint">Imagens, PDFs, áudios e vídeos ficam guardados aqui para usar nas notas, canvases e verbetes.</p>
+                    {uploadBtn('nb-lib-up nb-lib-up--big')}
+                  </>
+                )}
+              </div>
+            )}
             {shown.map((a) => {
               const u = uses.get(a.id) || [];
               const th = thumbOf(a);

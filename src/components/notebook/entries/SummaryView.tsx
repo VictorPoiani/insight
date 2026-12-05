@@ -296,6 +296,7 @@ function EntryCard({
         className="nb-entry-grip"
         draggable
         title="Arraste para um canvas"
+        role="img"
         aria-label="Arrastar para um canvas"
         onDragStart={(e) => {
           e.dataTransfer.setData('application/x-insight-entry', entry.id);

@@ -247,7 +247,7 @@ export function CommandPalette({
           />
           <span className="nb-kbd">Esc</span>
         </label>
-        <div ref={listRef} className="nb-scroll overflow-y-auto py-1.5" role="listbox">
+        <div ref={listRef} className="nb-scroll overflow-y-auto py-1.5" role="listbox" aria-label="Resultados">
           {rows.map((r, i) => {
             const header = r.group !== lastGroup ? r.group : null;
             lastGroup = r.group;

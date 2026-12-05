@@ -125,7 +125,7 @@ export function Generators({ project, entries }: { project: NotebookItem; entrie
       <aside className="nb-gen-rail" aria-label="Geradores">
         <ul role="radiogroup" aria-label="O que gerar">
           {KINDS.map((x) => (
-            <li key={x.id}>
+            <li key={x.id} role="none">
               <button type="button" role="radio" aria-checked={kind === x.id} onClick={() => setKind(x.id)}>
                 <span className="nb-gen-kind">{x.label}</span>
                 <span className="nb-gen-hint">{x.hint}</span>

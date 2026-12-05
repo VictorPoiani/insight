@@ -1454,7 +1454,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
         {/* CENTRO */}
         <main className="flex-1 min-w-0 min-h-0 flex flex-col">
           {showChrome && (
-            <div className="nb-tabs" role="tablist">
+            <div className="nb-tabs">
               <button
                 type="button"
                 title={sideHidden ? 'Mostrar barra lateral (Ctrl+Shift+\\)' : 'Ocultar barra lateral (Ctrl+Shift+\\)'}
@@ -1471,17 +1471,16 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                 return (
                   <div
                     key={id}
-                    role="tab"
-                    aria-selected={shown === 'note' && id === activeId}
                     className="nb-tab group"
                     data-tab-id={id}
                     data-active={shown === 'note' && id === activeId}
-                    onClick={() => open(id)}
                     onAuxClick={(e) => e.button === 1 && closeTab(id)}
                     title={it.title}
                   >
-                    <span className="text-[12px]">{itemIcon(it)}</span>
-                    <span className="truncate">{it.title}</span>
+                    <button type="button" className="nb-tab-open" aria-current={shown === 'note' && id === activeId ? 'page' : undefined} onClick={() => open(id)}>
+                      <span className="text-[12px]">{itemIcon(it)}</span>
+                      <span className="truncate">{it.title}</span>
+                    </button>
                     <button
                       type="button"
                       aria-label={`Fechar ${it.title}`}
@@ -1883,7 +1882,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
       {proof && <ProofReader itemId={proof} onClose={() => setProof(null)} />}
       <WorkPublisherHost api={api} />
       {backupOpen && <BackupDialog api={api} entries={entriesApi.entries} projectId={currentProjectId ?? null} onClose={() => setBackupOpen(false)} />}
-      {libOpen && viewer.id && <AssetLibrary api={api} profileId={viewer.id} entries={entriesApi.entries} projectId={currentProjectId ?? null} onOpen={open} onClose={() => setLibOpen(false)} />}
+      {libOpen && viewer.id && <AssetLibrary api={api} profileId={viewer.id} uploadBudget={getUserUploadLimitBytes(viewer.contributor_level ?? 0, viewer.role ?? undefined)} entries={entriesApi.entries} projectId={currentProjectId ?? null} onOpen={open} onClose={() => setLibOpen(false)} />}
       {trashOpen && viewer.id && (
         <TrashDialog api={api} profileId={viewer.id} onRestoredEntries={entriesApi.reload} onRestoredCodex={codex.reload} onClose={() => setTrashOpen(false)} />
       )}

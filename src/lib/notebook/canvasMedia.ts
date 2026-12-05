@@ -71,7 +71,7 @@ export const CANVAS_TEXT = /^(text\/(plain|markdown|x-markdown))$|\.(md|markdown
 export const fileKind = (mime?: string) => (!mime ? 'file' : mime === 'application/pdf' ? 'pdf' : mime.startsWith('audio/') ? 'audio' : mime.startsWith('video/') ? 'video' : 'file');
 
 /** Envia PDF, áudio ou vídeo exatamente como veio (sem compressão). */
-export async function uploadCanvasFile(file: File, o: { itemId: string; profileId: string; budgetBytes: number; projectId?: string | null }): Promise<CanvasUpload> {
+export async function uploadCanvasFile(file: File, o: { itemId: string | null; profileId: string; budgetBytes: number; projectId?: string | null }): Promise<CanvasUpload> {
   const supabase = createClient();
   const hash = await sha256Hex(file);
   const name = (file.name || 'arquivo').slice(0, 300);
@@ -98,7 +98,7 @@ export async function uploadCanvasFile(file: File, o: { itemId: string; profileI
 
 export async function uploadCanvasImage(
   file: File,
-  o: { itemId: string; profileId: string; budgetBytes: number; size?: { width: number; height: number } | null; projectId?: string | null }
+  o: { itemId: string | null; profileId: string; budgetBytes: number; size?: { width: number; height: number } | null; projectId?: string | null }
 ): Promise<CanvasUpload> {
   const supabase = createClient();
   const size = o.size !== undefined ? o.size : await imageSize(file);

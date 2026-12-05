@@ -3361,7 +3361,10 @@ a.nb-cv-credit:hover { color: var(--nb-ink-2); text-decoration: underline; text-
 }
 @media (max-width: 767px) {
   /* abas que rolam para o lado: um esmaecido na ponta avisa que tem mais */
-  .nb-world-tabs { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+  .nb-world-tabs { padding-right: 24px; }
+  .nb-world-tabs[data-fade='right'] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+  .nb-world-tabs[data-fade='left'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px); mask-image: linear-gradient(90deg, transparent, #000 36px); }
+  .nb-world-tabs[data-fade='both'] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
 }
 .nb-tpl-hint { display: none; }
 @media (max-width: 720px) {

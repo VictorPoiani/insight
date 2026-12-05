@@ -5,6 +5,7 @@ import { Glyph } from './icons/Glyph';
 import { resolveGlyph, type GlyphName } from '@/lib/notebook/glyphs';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronRight,
   FilePlus2,
@@ -60,6 +61,25 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState<{ id: string | null; x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  // o menu vive fora da barra lateral: fecha com clique em qualquer lugar fora dele, Esc ou rolagem
+  useEffect(() => {
+    if (!menu) return;
+    const out = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement | null)?.closest?.('[data-fe-menu]')) setMenu(null);
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(null);
+    const off = () => setMenu(null);
+    document.addEventListener('pointerdown', out, true);
+    document.addEventListener('keydown', key);
+    window.addEventListener('resize', off);
+    window.addEventListener('blur', off);
+    return () => {
+      document.removeEventListener('pointerdown', out, true);
+      document.removeEventListener('keydown', key);
+      window.removeEventListener('resize', off);
+      window.removeEventListener('blur', off);
+    };
+  }, [menu]);
   const [drag, setDrag] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string | null; mode: 'inside' | 'before' } | null>(null);
   const [showTrash, setShowTrash] = useState(false);
@@ -416,9 +436,13 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
       </div>
 
       {/* menu de contexto */}
-      {menu && (
+      {menu &&
+        typeof document !== 'undefined' &&
+        // portal na raiz do app: dentro da barra lateral o menu ficava por baixo do conteúdo e sem cliques fora dela
+        createPortal(
         <div
-          className="fixed z-[90] w-56 py-1.5 rounded-xl bg-[var(--nb-pane)] border border-[var(--nb-line)] shadow-2xl text-[13px]"
+          data-fe-menu
+          className="fixed z-[130] w-56 py-1.5 rounded-xl bg-[var(--nb-pane)] border border-[var(--nb-line)] shadow-2xl text-[13px]"
           style={{ left: Math.min(menu.x, window.innerWidth - 232), top: Math.min(menu.y, window.innerHeight - 340) }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -469,7 +493,8 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
               </>
             );
           })()}
-        </div>
+        </div>,
+        document.querySelector('.nb-app') || document.body
       )}
     </div>
   );

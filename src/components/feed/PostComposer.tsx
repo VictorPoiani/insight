@@ -8,7 +8,7 @@ import { PanZoomSurface, boundsFromPercent } from '@/components/canvas/PanZoom';
 import { MINDMAP_WORLD } from '@/components/canvas/MindMapViewer';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { gridCellStyle, normalizeGridStart, normalizeGridSpan } from '@/lib/grid';
+import { blockHeightAllowed, blockHeightFor, gridCellStyle, normalizeGridStart, normalizeGridSpan } from '@/lib/grid';
 import { uploadMediaToInsight, MediaQuotaError, type UploadR2Result } from '@/lib/mediaCompressor';
 import { formatBytes, getTierByLevel, getUserUploadLimitBytes } from '@/lib/contributorLevels';
 import { useNitro } from '@/components/nitro/NitroProvider';
@@ -2129,7 +2129,7 @@ export function PostComposer({
               }
             : undefined
         }
-        className="grid grid-cols-12 gap-2.5 min-h-[150px] p-2 rounded-xl border border-transparent transition-all relative"
+        className="grid grid-cols-12 gap-2.5 min-h-[150px] p-2 rounded-xl border border-transparent transition-all relative items-start"
       >
         {blocks.map((block, index) => {
           const isDragOver = dragOverBlockId === block.id;
@@ -2150,7 +2150,7 @@ export function PostComposer({
                 setDragSide(null);
               }}
               onDrop={(e) => handleGridDrop(e, block.id)}
-              style={gridCellStyle(span, start, block.blockHeight)}
+              style={gridCellStyle(span, start, blockHeightFor(block))}
               className={`group relative flex flex-col gap-1.5 rounded-xl p-2 transition-all border min-w-0 ${
                 isDragOver
                   ? 'border-accent bg-accent/5'
@@ -2168,7 +2168,9 @@ export function PostComposer({
                 />
               )}
 
-              {/* ALÇA INFERIOR: AJUSTA A ALTURA DA CÉLULA (duplo clique volta ao automático) */}
+              {/* ALÇA INFERIOR: AJUSTA A ALTURA DA CÉLULA (duplo clique volta ao automático).
+                  Só em blocos com moldura; texto e mídia seguem a altura do conteúdo. */}
+              {blockHeightAllowed(block.type) && (
               <div
                 role="separator"
                 aria-orientation="horizontal"
@@ -2187,6 +2189,7 @@ export function PostComposer({
               >
                 <div className={`h-1 w-10 mb-0.5 rounded-full ${heightResize?.blockId === block.id ? 'bg-accent' : 'bg-border'}`} />
               </div>
+              )}
 
               {/* ALÇA LATERAL DIREITA PARA REDIMENSIONAR ARRASTANDO */}
               <div

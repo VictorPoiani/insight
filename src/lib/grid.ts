@@ -18,6 +18,23 @@ export function normalizeGridStart(start: unknown, span: unknown): number {
   return Math.min(s, 13 - sp);
 }
 
+/**
+ * Blocos com moldura própria (fundo/borda), em que uma altura fixa faz sentido.
+ * Texto, títulos, citações e mídias têm a altura do próprio conteúdo: uma altura
+ * mínima neles só cria espaço vazio no post publicado (a altura era medida no
+ * editor, junto com as barras de edição, e sobrava no post).
+ */
+const FRAMED_BLOCKS = new Set(['callout', 'code', 'table', 'chart', 'poll', 'roadmap', 'mindmap', 'spotify', 'file']);
+
+export function blockHeightAllowed(type: unknown): boolean {
+  return FRAMED_BLOCKS.has(String(type));
+}
+
+/** Altura salva do bloco, só quando o tipo aceita altura; senão automática. */
+export function blockHeightFor(b: { type?: unknown; blockHeight?: unknown }): number | undefined {
+  return blockHeightAllowed(b.type) ? normalizeBlockHeight(b.blockHeight) : undefined;
+}
+
 export function gridCellStyle(
   span: unknown,
   start: unknown,

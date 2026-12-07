@@ -32,7 +32,7 @@ import {
   PostVisibility,
 } from '@/types/database';
 import { createClient } from '@/lib/supabase/client';
-import { gridCellStyle } from '@/lib/grid';
+import { blockHeightFor, gridCellStyle } from '@/lib/grid';
 import { CosmeticAvatar, CosmeticName, CosmeticTag } from '@/components/nitro/Cosmetics';
 import { PostTime } from './PostTime';
 import { LikedBy, ReplyPreview, ReactionChips, ReactionButton, HeartBurst } from './PostSocial';
@@ -754,7 +754,7 @@ export function PostCard({
   const renderBlock = (b: PostBlock, idx: number): React.ReactNode => {
             const fontCls = getFontClass(b.fontStyle);
             const alignStyle = { textAlign: b.align || 'left' } as const;
-            const cellStyle = gridCellStyle(b.gridSpan, b.gridStart, b.blockHeight);
+            const cellStyle = gridCellStyle(b.gridSpan, b.gridStart, blockHeightFor(b));
 
             if (b.type === 'divider') {
               return (
@@ -1414,7 +1414,7 @@ export function PostCard({
             const rendered = renderBlock(b, idx);
             // o wrapper assume a célula do grid; dentro dele a posição do bloco é ignorada
             return b.spoiler && rendered ? (
-              <SpoilerBlock key={`sp-${b.id || idx}`} style={gridCellStyle(b.gridSpan, b.gridStart, b.blockHeight)}>
+              <SpoilerBlock key={`sp-${b.id || idx}`} style={gridCellStyle(b.gridSpan, b.gridStart, blockHeightFor(b))}>
                 {rendered}
               </SpoilerBlock>
             ) : (

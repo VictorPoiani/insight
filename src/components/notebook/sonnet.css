@@ -1,97 +1,70 @@
-/* Sonnet: ícone de caneta-tinteiro e abertura de 3 s. */
+/* Sonnet: logo de colagem, S que troca de estilo no hover e abertura de 5 s. */
 .sn-mark { overflow: visible; }
-.sn-mark .sn-ink { stroke-dasharray: 1; stroke-dashoffset: 0; opacity: 0.6; }
-.sn-mark .sn-pen { transform-box: view-box; transform-origin: 5px 19px; }
-
-/* ao passar o mouse: a caneta desliza e escreve a onda */
-.sn-host:hover .sn-mark .sn-ink,
-.sn-host:focus-visible .sn-mark .sn-ink { animation: sn-write 0.9s cubic-bezier(0.45, 0, 0.2, 1) both; }
-.sn-host:hover .sn-mark .sn-pen,
-.sn-host:focus-visible .sn-mark .sn-pen { animation: sn-glide 0.9s cubic-bezier(0.45, 0, 0.2, 1) both; }
-/* na página do Sonnet: a pena fica de leve em movimento, pronta para escrever */
-.sn-host[data-active='true'] .sn-mark .sn-pen { animation: sn-idle 3.2s ease-in-out infinite; }
-
-@keyframes sn-write { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes sn-glide {
-  0% { transform: translate(-1px, 0) rotate(0); }
-  20% { transform: translate(1px, -1px) rotate(-6deg); }
-  40% { transform: translate(3px, 0) rotate(3deg); }
-  60% { transform: translate(5px, -1px) rotate(-5deg); }
-  80% { transform: translate(6px, 0) rotate(2deg); }
-  100% { transform: none; }
-}
-@keyframes sn-idle { 0%, 100% { transform: none; } 50% { transform: rotate(-5deg) translateY(-0.6px); } }
+.sn-mark .sn-front, .sn-mark .sn-back { transform-box: view-box; transform-origin: 50px 50px; }
+/* na página do Sonnet: o recorte de cima balança de leve, como papel solto */
+.sn-host[data-active='true'] .sn-mark .sn-front { animation: sn-idle 3.4s ease-in-out infinite; }
+@keyframes sn-idle { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(-9deg) translateY(-1px); } }
 
 .sn-word { font-family: var(--font-literata, Georgia), Georgia, 'Times New Roman', serif; font-weight: 600; letter-spacing: 0.01em; }
 
-/* ------------------------------------------------------------ abertura
-   Linha do tempo (3 s): a caneta entra e escreve "Sonnet" (0,2–1,9 s), sobe e
-   sai; um floreio sublinha o nome; a barra enche os 3 s. --sn-off continua a
-   animação de onde estava quando a tela é trocada (carregando → pronto). */
-.sn-open { --sn-off: 0ms; position: relative; display: flex; flex-direction: column; align-items: center; gap: 26px; }
-.sn-stage { position: relative; height: 84px; display: flex; align-items: flex-end; }
+/* ------------------------------------------------------------ S que troca de estilo (hover do botão) */
+.sn-shuffle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 160%;
+  height: 160%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 1;
+}
+.sn-shuffle-art { width: 100%; height: 100%; display: block; overflow: visible; animation: sn-pop 0.13s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+[data-shuffling] > .sn-mark { opacity: 0; }
+@keyframes sn-pop { from { transform: scale(0.72) rotate(-8deg); opacity: 0.4; } to { transform: none; opacity: 1; } }
+
+/* ------------------------------------------------------------ abertura (5 s)
+   0,35–2,65 s: o S passa pelos 14 estilos, desacelerando (JS, NotebookSplash).
+   3,03 s: a logo oficial "bate" no lugar. 3,35–4,35 s: "onnet" surge da esquerda para a direita, sem pulo.
+   A barra enche os 5 s. --sn-off continua as animações quando a tela é trocada. */
+.sn-open { --sn-off: 0ms; position: relative; display: flex; flex-direction: column; align-items: center; gap: 30px; }
+.sn-stage { position: relative; display: flex; align-items: center; height: 120px; }
+.sn-chip { position: relative; width: 112px; height: 112px; flex: none; }
+.sn-chip-roll, .sn-chip-final { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sn-chip-roll { padding: 8%; animation: sn-roll 0.22s cubic-bezier(0.2, 1.3, 0.4, 1) both; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35)); }
+.sn-chip-final { opacity: 0; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.4)); animation: sn-thump 0.7s calc(var(--sn-off) + 3.03s) cubic-bezier(0.2, 1.3, 0.4, 1) forwards; }
 .sn-name {
+  display: flex;
+  margin: 8px 0 0 -10px;
   font-family: var(--nb-literata, var(--font-literata, Georgia)), Georgia, 'Times New Roman', serif;
   font-style: italic;
   font-weight: 500;
-  font-size: 58px;
+  font-size: 68px;
   line-height: 1;
   letter-spacing: 0.01em;
   color: var(--primary);
-  padding: 0 6px 10px;
-  clip-path: inset(0 100% 0 0);
-  animation: sn-reveal 1.7s calc(var(--sn-off) + 0.2s) cubic-bezier(0.55, 0.05, 0.35, 1) forwards;
 }
-.sn-flourish {
-  position: absolute;
-  left: -8px;
-  right: -14px;
-  bottom: -4px;
-  height: 18px;
-  overflow: visible;
-  color: var(--nb-hl, var(--accent));
-}
-.sn-flourish path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sn-write 0.7s calc(var(--sn-off) + 1.85s) cubic-bezier(0.4, 0, 0.2, 1) forwards; }
-.sn-flourish circle { transform-box: fill-box; transform-origin: center; opacity: 0; animation: sn-drop 0.55s calc(var(--sn-off) + 2.45s) cubic-bezier(0.3, 1.6, 0.5, 1) forwards; }
-.sn-penbox {
-  position: absolute;
-  bottom: 4px;
-  left: 0;
-  width: 0;
-  height: 0;
-  animation: sn-travel 1.7s calc(var(--sn-off) + 0.2s) cubic-bezier(0.55, 0.05, 0.35, 1) forwards, sn-leave 0.6s calc(var(--sn-off) + 1.9s) cubic-bezier(0.4, 0, 0.6, 1) forwards;
-}
-/* a ponta da caneta (17%, 83% do desenho) fica sobre o ponto que escreve */
-.sn-penbox svg {
-  position: absolute;
-  width: 76px;
-  height: 76px;
-  left: -13px;
-  top: -63px;
-  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.35));
-  transform-origin: 13px 63px;
-  animation: sn-scribble 0.34s calc(var(--sn-off) + 0.2s) ease-in-out 5 alternate;
-}
+.sn-name { clip-path: inset(-10% 100% -20% 0); animation: sn-reveal 1s calc(var(--sn-off) + 3.35s) cubic-bezier(0.45, 0, 0.25, 1) forwards; }
+.sn-name i { font-style: inherit; }
 .sn-progress { width: 180px; height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--primary) 10%, transparent); overflow: hidden; }
-.sn-progress i { display: block; height: 100%; border-radius: inherit; background: var(--nb-hl, var(--accent)); transform-origin: left; transform: scaleX(0); animation: sn-fill 3s var(--sn-off) cubic-bezier(0.3, 0.1, 0.3, 1) forwards; }
-.sn-caption { margin-top: -12px; font-size: 11px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted); opacity: 0; animation: sn-fade 0.6s calc(var(--sn-off) + 0.5s) ease forwards; }
+.sn-progress i { display: block; height: 100%; border-radius: inherit; background: var(--nb-hl, var(--accent)); transform-origin: left; transform: scaleX(0); animation: sn-fill 5s var(--sn-off) cubic-bezier(0.3, 0.1, 0.3, 1) forwards; }
+.sn-caption { margin-top: -14px; font-size: 11px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted); opacity: 0; animation: sn-fade 0.6s calc(var(--sn-off) + 0.6s) ease forwards; }
 
-@keyframes sn-reveal { to { clip-path: inset(0 0 0 0); } }
-@keyframes sn-travel { from { transform: translateX(0); } to { transform: translateX(var(--sn-w, 230px)); } }
-@keyframes sn-leave { to { transform: translateX(calc(var(--sn-w, 230px) + 40px)) translateY(-30px); opacity: 0; } }
-@keyframes sn-scribble { from { transform: rotate(-4deg) translateY(1px); } to { transform: rotate(5deg) translateY(-3px); } }
-@keyframes sn-drop {
-  0% { transform: translateY(-14px) scale(0.2); opacity: 0; }
-  60% { transform: translateY(0) scale(1.3); opacity: 1; }
-  100% { transform: none; opacity: 1; }
+@keyframes sn-roll { from { transform: scale(0.7) rotate(-12deg); opacity: 0.3; } to { transform: none; opacity: 1; } }
+@keyframes sn-thump {
+  0% { opacity: 1; transform: scale(1.5) rotate(-12deg); }
+  55% { opacity: 1; transform: scale(0.92) rotate(2deg); }
+  100% { opacity: 1; transform: none; }
 }
+@keyframes sn-reveal { to { clip-path: inset(-10% -10% -20% 0); } }
 @keyframes sn-fill { to { transform: scaleX(1); } }
 @keyframes sn-fade { to { opacity: 1; } }
 
+@media (max-width: 520px) {
+  .sn-chip { width: 84px; height: 84px; }
+  .sn-name { font-size: 50px; margin-left: -8px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .sn-mark .sn-ink, .sn-mark .sn-pen { animation: none !important; }
-  .sn-name { clip-path: none; animation: none; }
-  .sn-penbox { display: none; }
-  .sn-flourish path { stroke-dashoffset: 0; animation: none; }
-  .sn-flourish circle { opacity: 1; animation: none; }
+  .sn-shuffle-art, .sn-host[data-active='true'] .sn-mark .sn-front { animation: none; }
+  .sn-chip-final { animation: none; opacity: 1; }
+  .sn-name { animation: none; clip-path: none; }
 }

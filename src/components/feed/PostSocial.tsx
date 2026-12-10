@@ -6,6 +6,9 @@ import { Plus, SmilePlus } from 'lucide-react';
 import { relativeTime } from './PostTime';
 import { DEFAULT_REACTIONS, REACTION_LABEL, recentReactions, type MiniProfile, type PostSocial, type ReactionId, type TopReply } from '@/lib/postSocial';
 import { EmojiGallery } from './EmojiGallery';
+import { NitroReactionGlyph, ReactionGlyph } from '@/components/nitro/NitroReactions';
+import { useNitro } from '@/components/nitro/NitroProvider';
+import { NITRO_REACTIONS, nitroReaction } from '@/lib/nitro/features';
 
 const avatarSrc = (url: string | null | undefined) => url || '/assets/net/default-perfil';
 
@@ -89,7 +92,7 @@ export function ReactionChips({
     <div className="mt-3 flex flex-wrap items-center gap-1.5">
       {entries.map(([emoji, n]) => {
         const mine = social.myReaction === emoji;
-        const label = REACTION_LABEL.get(emoji) || emoji;
+        const label = REACTION_LABEL.get(emoji) || nitroReaction(emoji)?.label || emoji;
         return (
           <button
             key={emoji}
@@ -101,7 +104,7 @@ export function ReactionChips({
               mine ? 'border-accent/60 bg-accent/10 text-primary' : 'border-border text-secondary hover:border-secondary/60'
             }`}
           >
-            <span className="text-[15px] leading-none">{emoji}</span>
+            <ReactionGlyph reaction={emoji} size={15} />
             <span key={n} className="insight-count-roll">{n}</span>
           </button>
         );
@@ -119,6 +122,7 @@ export function ReactionButton({ mine, onReact }: { mine: ReactionId | null; onR
   const [gallery, setGallery] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
   const defaults = DEFAULT_REACTIONS.map((r) => r.emoji) as string[];
+  const { hasAccess, viewer } = useNitro();
 
   const openPicker = () => {
     setRecent(recentReactions());
@@ -129,8 +133,8 @@ export function ReactionButton({ mine, onReact }: { mine: ReactionId | null; onR
     setGallery(false);
     onReact(emoji);
   };
-  const recentExtra = recent.filter((e) => !defaults.includes(e)).slice(0, 6);
-  const label = mine ? `Sua reação: ${REACTION_LABEL.get(mine) || mine}` : 'Reagir';
+  const recentExtra = recent.filter((e) => !defaults.includes(e) && !nitroReaction(e)).slice(0, 6);
+  const label = mine ? `Sua reação: ${REACTION_LABEL.get(mine) || nitroReaction(mine)?.label || mine}` : 'Reagir';
 
   return (
     <div className="relative inline-flex">
@@ -143,7 +147,7 @@ export function ReactionButton({ mine, onReact }: { mine: ReactionId | null; onR
         aria-expanded={open}
         className={`flex items-center gap-1.5 py-1 transition-colors ${mine ? 'text-primary' : 'hover:text-primary'}`}
       >
-        {mine ? <span className="text-base leading-none">{mine}</span> : <SmilePlus className="w-4 h-4" />}
+        {mine ? <ReactionGlyph reaction={mine} size={16} /> : <SmilePlus className="w-4 h-4" />}
       </button>
       {open && (
         <>
@@ -170,6 +174,39 @@ export function ReactionButton({ mine, onReact }: { mine: ReactionId | null; onR
                 <Plus className="w-5 h-5" />
               </button>
             </div>
+            {viewer && (
+              <div className="flex items-center gap-0.5 mt-0.5 pt-0.5 border-t border-border">
+                {hasAccess ? (
+                  NITRO_REACTIONS.map((r) => (
+                    <button
+                      key={r.key}
+                      type="button"
+                      role="menuitem"
+                      title={`${r.label} (Nitro)`}
+                      aria-label={`${r.label} (Nitro)`}
+                      onClick={() => pick(r.key)}
+                      className={`nx-react-pick w-9 h-9 grid place-items-center rounded-full transition-transform hover:scale-125 hover:-translate-y-0.5 ${mine === r.key ? 'bg-accent/15' : ''}`}
+                    >
+                      <NitroReactionGlyph reaction={r.key} size={20} />
+                    </button>
+                  ))
+                ) : (
+                  <Link
+                    href="/nitro"
+                    role="menuitem"
+                    onClick={() => setOpen(false)}
+                    className="flex items-center gap-1.5 h-9 px-2.5 rounded-full text-[11px] font-semibold text-secondary hover:text-primary hover:bg-surface"
+                  >
+                    <span className="flex -space-x-1" aria-hidden>
+                      {NITRO_REACTIONS.slice(0, 3).map((r) => (
+                        <NitroReactionGlyph key={r.key} reaction={r.key} size={14} />
+                      ))}
+                    </span>
+                    Reações animadas com o Nitro
+                  </Link>
+                )}
+              </div>
+            )}
             {recentExtra.length > 0 && (
               <div className="flex items-center gap-0.5 mt-0.5 pt-0.5 border-t border-border">
                 {recentExtra.map((emoji) => (

@@ -110,7 +110,23 @@ export default function ContributorLevelPill({
         isSmall ? 'px-2.5 py-0.5 text-[10px]' : 'px-3 py-1 text-[11px]'
       } ${isRainbow ? 'border-transparent' : ''} ${className}`}
     >
-      <Icon className={isSmall ? 'w-3 h-3 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
+      {tier.level >= 1 && tier.level <= 5 ? (
+        // medalha 3D da patente (renderizada no Blender: public/nitro/medal)
+        <picture className="shrink-0 leading-none">
+          <source srcSet={`/nitro/medal/tier-${tier.level}-still.webp`} media="(prefers-reduced-motion: reduce)" />
+          <img
+            src={`/nitro/medal/tier-${tier.level}${isSmall ? '-still' : ''}.webp`}
+            alt=""
+            width={isSmall ? 14 : 17}
+            height={isSmall ? 14 : 17}
+            className={`${isSmall ? 'w-3.5 h-3.5' : 'w-[17px] h-[17px]'} -my-0.5 drop-shadow-sm`}
+            draggable={false}
+            decoding="async"
+          />
+        </picture>
+      ) : (
+        <Icon className={isSmall ? 'w-3 h-3 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
+      )}
       <span>LVL {tier.level}</span>
       {showName && (
         <>

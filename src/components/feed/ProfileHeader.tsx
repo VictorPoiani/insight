@@ -16,6 +16,7 @@ import { moderateNow } from '@/components/moderation/ModerationHost';
 import { SpotifySearchModal } from './SpotifySearchModal';
 import ContributorLevelPill from '@/components/ContributorLevelPill';
 import { CosmeticAvatar, CosmeticName, CosmeticTag } from '@/components/nitro/Cosmetics';
+import { BannerArt, useProfileBanner } from '@/components/nitro/NitroBanner';
 import { useNitro } from '@/components/nitro/NitroProvider';
 import { setMyBirthday, useMyBirthday } from '@/lib/account/birthday';
 import {
@@ -551,6 +552,8 @@ export function ProfileHeader({
   const [newLinkLabel, setNewLinkLabel] = useState('');
   const [savingLinks, setSavingLinks] = useState(false);
 
+  // banner animado do Nitro fica no lugar da capa
+  const nitroBanner = useProfileBanner(profile);
   const [coverUrl, setCoverUrl] = useState(
     profile.cover_url || profile.banner_url || ''
   );
@@ -1239,7 +1242,9 @@ export function ProfileHeader({
         className={`relative w-full h-52 bg-surface border-b border-border overflow-hidden group ${isAdmin ? 'cursor-pointer' : ''
           }`}
       >
-        {coverUrl ? (
+        {nitroBanner ? (
+          <BannerArt item={nitroBanner} parallax />
+        ) : coverUrl ? (
           <img
             src={coverUrl}
             alt="Capa do perfil"

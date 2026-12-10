@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { Lock } from 'lucide-react';
 import { SonnetMark } from './SonnetMark';
+import { SonnetShuffle } from './SonnetShuffle';
 import { useNitro } from '@/components/nitro/NitroProvider';
 import { NOTEBOOK_NAME } from '@/lib/notebook/copy';
 
@@ -39,12 +40,23 @@ export function NotebookNavItem({
     };
   }, [viewer]);
   const allowed = Boolean(isAdmin ?? viewer?.role === 'admin') || granted;
+  // hover/foco: o ícone vira um S que troca de estilo sem parar
+  const [hot, setHot] = useState(false);
+  const hover = {
+    onMouseEnter: () => setHot(true),
+    onMouseLeave: () => setHot(false),
+    onFocus: () => setHot(true),
+    onBlur: () => setHot(false),
+  };
 
   if (variant === 'menu') {
     const cls = 'flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold transition-colors';
     const inner = (
       <>
-        <SonnetMark className="w-4 h-4 text-secondary" />
+        <span className="relative shrink-0 w-4 h-4 grid place-items-center" data-shuffling={hot || undefined}>
+          <SonnetMark className="w-5 h-5 -m-0.5" />
+          <SonnetShuffle active={hot} />
+        </span>
         <span className="sn-word flex-1 text-primary">{NOTEBOOK_NAME}</span>
         {!allowed && (
           <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-elevated text-muted border border-border">
@@ -54,7 +66,7 @@ export function NotebookNavItem({
       </>
     );
     return (
-      <Link href="/notebook" onClick={onNavigate} className={`sn-host ${cls} hover:bg-elevated ${allowed ? '' : 'opacity-80'}`}>
+      <Link href="/notebook" onClick={onNavigate} {...hover} className={`sn-host ${cls} hover:bg-elevated ${allowed ? '' : 'opacity-80'}`}>
         {inner}
       </Link>
     );
@@ -63,8 +75,9 @@ export function NotebookNavItem({
   const base = `flex items-center rounded-lg text-sm font-semibold transition-colors ${collapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2.5'}`;
   const inner = (
     <>
-      <span className="relative shrink-0">
-        <SonnetMark className="w-5 h-5" />
+      <span className="relative shrink-0" data-shuffling={hot || undefined}>
+        <SonnetMark className="w-6 h-6 -m-0.5" />
+        <SonnetShuffle active={hot} />
         {!allowed && collapsed && <Lock className="w-2.5 h-2.5 absolute -bottom-0.5 -right-1 text-muted" />}
       </span>
       {!collapsed && (
@@ -81,6 +94,7 @@ export function NotebookNavItem({
   return (
     <Link
       href="/notebook"
+      {...hover}
       data-active={active || undefined}
       title={allowed ? (collapsed ? NOTEBOOK_NAME : undefined) : `${NOTEBOOK_NAME} — testes fechados (tem um código? entre aqui)`}
       className={`sn-host ${base} ${active ? 'bg-surface text-accent border border-border' : 'text-secondary hover:bg-surface hover:text-primary'}`}

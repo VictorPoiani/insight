@@ -68,7 +68,7 @@ export function SonnetGlyphArt({ g, className = '' }: { g: SonnetGlyph; classNam
 }
 
 /**
- * Enquanto `active`, troca de S a cada ~130 ms (ordem embaralhada, sem repetir
+ * Enquanto `active`, troca de S a cada ~320 ms (ordem embaralhada, sem repetir
  * em seguida). Fora do hover não renderiza nada: o ícone normal aparece.
  */
 export function SonnetShuffle({ active, className = '' }: { active: boolean; className?: string }) {
@@ -106,7 +106,7 @@ export function SonnetShuffle({ active, className = '' }: { active: boolean; cla
     };
     next();
     if (reduce) return;
-    const t = window.setInterval(next, 130);
+    const t = window.setInterval(next, 320);
     return () => window.clearInterval(t);
   }, [active, glyphs]);
 

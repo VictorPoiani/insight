@@ -5,6 +5,9 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type R
 import { observeFrame } from './inViewBudget';
 import { BackArt, FrontArt, FRONT_ART_KINDS } from './frameArt';
 import { NitroFxCanvas } from './NitroFxCanvas';
+import { NitroCardTrigger } from './NitroCard';
+import { completedSet } from '@/lib/nitro/features';
+import { frameModel3d } from '@/lib/nitro/frames3d';
 import type { CritterId } from './critters';
 
 // As artes das molduras ilustradas (~90 KB de SVG) só são baixadas quando
@@ -42,6 +45,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  BAKED_FX,
   FrameItem,
   FontItem,
   FrameOrnament,
@@ -104,10 +108,26 @@ export function CosmeticAvatar({ profile, size, children, className = '', live, 
   // nx-auto: anima quando está na tela (orçamento) ou no hover do desktop
   const mode = !animated ? 'nx-static' : isLive ? 'nx-live' : prefs.animateLists ? 'nx-auto' : 'nx-static';
 
+  // bônus de conjunto completo: duas faíscas nas cores do conjunto orbitando a moldura
+  const set = size >= 40 ? completedSet(cosmetics) : null;
+
   return (
-    <FrameShell frame={frame} size={size} mode={mode} className={className}>
+    <FrameShell frame={frame} size={size} mode={mode} className={className} setColors={set?.colors}>
       {children}
     </FrameShell>
+  );
+}
+
+function SetOrbit({ colors }: { colors: [string, string] }) {
+  const star = 'M0 -5 L1.2 -1.2 L5 0 L1.2 1.2 L0 5 L-1.2 1.2 L-5 0 L-1.2 -1.2Z';
+  return (
+    <svg aria-hidden className="nx-deco nx-orn nx-set-orbit" viewBox="0 0 100 100" overflow="visible">
+      <circle cx="50" cy="50" r="58" fill="none" stroke={colors[0]} strokeOpacity="0.35" strokeWidth="0.6" strokeDasharray="1 4" />
+      <g className="nx-anim nx-set-spin">
+        <path d={star} transform="translate(50 -8)" fill={colors[1]} style={{ filter: `drop-shadow(0 0 2px ${colors[0]})` }} />
+        <path d={star} transform="translate(50 108) scale(0.7)" fill={colors[0]} style={{ filter: `drop-shadow(0 0 2px ${colors[1]})` }} />
+      </g>
+    </svg>
   );
 }
 
@@ -117,12 +137,14 @@ function FrameShell({
   mode,
   className,
   children,
+  setColors,
 }: {
   frame: FrameItem;
   size: number;
   mode: 'nx-static' | 'nx-live' | 'nx-auto';
   className: string;
   children: ReactNode;
+  setColors?: [string, string];
 }) {
   const colors = frame.ring.colors;
   const style: CSSVars = {
@@ -136,9 +158,10 @@ function FrameShell({
   // IDs de degradê únicos por instância: a mesma moldura aparece várias vezes na
   // página (galeria, prévia, feed) e IDs repetidos fazem o navegador perder o degradê.
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const critters = useCritters(frame.critter);
+  const model3d = frameModel3d(frame);
+  const critters = useCritters(model3d ? undefined : frame.critter);
   const critterArt = useMemo(() => {
-    if (!frame.critter || !critters) return null;
+    if (model3d || !frame.critter || !critters) return null;
     const art = critters[frame.critter];
     if (!art) return null;
     const scope = (html?: string) =>
@@ -146,7 +169,7 @@ function FrameShell({
         ? html.replace(/id="([^"]+)"/g, `id="$1-${uid}"`).replace(/url\(#([^)]+)\)/g, `url(#$1-${uid})`)
         : undefined;
     return { back: scope(art.back), front: scope(art.front)! };
-  }, [frame.critter, uid, critters]);
+  }, [frame.critter, uid, critters, model3d]);
 
   useEffect(() => {
     if (mode !== 'nx-auto' || !ref.current) return;
@@ -155,32 +178,39 @@ function FrameShell({
 
   return (
     <span ref={ref} className={`nx-frame ${mode} ${className}`} style={style}>
-      {!frame.fx && !frame.critter && frame.glow && <span aria-hidden className="nx-deco nx-glow nx-anim" />}
+      {!frame.fx && !frame.critter && !model3d && frame.glow && <span aria-hidden className="nx-deco nx-glow nx-anim" />}
       {frame.back && <BackArt kind={frame.back} />}
       {critterArt?.back && (
         <svg aria-hidden className="nx-deco nx-orn nx-back" viewBox="0 0 100 100" overflow="visible" dangerouslySetInnerHTML={{ __html: critterArt.back }} />
       )}
-      {frame.ornament === 'saturn' && <SaturnBack animated={mode !== 'nx-static'} />}
-      {!frame.fx && !frame.critter && <span aria-hidden className={`nx-deco nx-ring nx-anim nx-ring--${frame.ring.anim}`} />}
+      {!model3d && frame.ornament === 'saturn' && <SaturnBack animated={mode !== 'nx-static'} />}
+      {!frame.fx && !frame.critter && !model3d && <span aria-hidden className={`nx-deco nx-ring nx-anim nx-ring--${frame.ring.anim}`} />}
       {children}
       {frame.fx &&
         // WebGL ao vivo só em avatares grandes (poucos por página); o resto usa WebP leve
         (mode === 'nx-live' && size >= 64 ? (
-          <NitroFxCanvas fx={frame.fx} cssSize={size * 2} />
+          // renderizados no Blender: o perfil toca a animação maior em vez do shader antigo
+          BAKED_FX.has(frame.fx) ? (
+            <FxLayer fx={frame.fx} animSize={256} />
+          ) : (
+            <NitroFxCanvas fx={frame.fx as Parameters<typeof NitroFxCanvas>[0]['fx']} cssSize={size * 2} />
+          )
         ) : (
           <FxLayer fx={frame.fx} />
         ))}
+      {model3d && <FxLayer fx={model3d} dir="frames3d" animSize={mode === 'nx-live' && size >= 64 ? 256 : 128} />}
       {critterArt && (
         <svg aria-hidden className="nx-deco nx-orn" viewBox="0 0 100 100" overflow="visible" dangerouslySetInnerHTML={{ __html: critterArt.front }} />
       )}
-      {frame.ornament === 'saturn' && <SaturnFront animated={mode !== 'nx-static'} />}
-      {frame.ornament && frame.ornament !== 'saturn' &&
+      {!model3d && frame.ornament === 'saturn' && <SaturnFront animated={mode !== 'nx-static'} />}
+      {setColors && <SetOrbit colors={setColors} />}
+      {!model3d && frame.ornament && frame.ornament !== 'saturn' &&
         (FRONT_ART_KINDS.includes(frame.ornament) ? (
           <FrontArt kind={frame.ornament} />
         ) : (
           <FrameOrnamentSvg kind={frame.ornament} animated={animatedOrnament} />
         ))}
-      {!frame.fx && frame.particles && (
+      {!frame.fx && !model3d && frame.particles && (
         <span aria-hidden className={`nx-deco nx-particles nx-p--${frame.particles.mode} nx-anim`}>
           {Array.from({ length: frame.particles.count }, (_, i) => {
             const n = frame.particles!.count;
@@ -208,15 +238,14 @@ function FrameShell({
  * o animado só é exibido (e baixado) quando a moldura está animando, e só
  * esconde o parado depois de carregar — sem piscar.
  */
-function FxLayer({ fx }: { fx: string }) {
+function FxLayer({ fx, animSize = 128, dir = 'frames' }: { fx: string; animSize?: 128 | 256; dir?: 'frames' | 'frames3d' }) {
   const [ready, setReady] = useState(false);
-  const animSize = 128;
   return (
     <span aria-hidden className={`nx-deco nx-efx${ready ? ' nx-efx-ready' : ''}`}>
-      <img className="nx-fx-still" src={`/nitro/frames/${fx}-still.webp`} alt="" decoding="async" draggable={false} />
+      <img className="nx-fx-still" src={`/nitro/${dir}/${fx}-still.webp`} alt="" decoding="async" draggable={false} />
       <img
         className="nx-fx-anim"
-        src={`/nitro/frames/${fx}-${animSize}.webp`}
+        src={`/nitro/${dir}/${fx}-${animSize}.webp`}
         alt=""
         decoding="async"
         loading="lazy"
@@ -454,6 +483,8 @@ export function CosmeticName({ profile, children, preview, className = '' }: Cos
   );
 }
 
+const PAINT_EFFECTS = new Set<string>(['chrome', 'holo', 'gilded', 'fire', 'ice', 'watercolor']);
+
 /** Aplica um Estilo de Nome (fonte + efeito). */
 export function NameFont({
   font,
@@ -464,8 +495,8 @@ export function NameFont({
   withTitle?: boolean;
   children: ReactNode;
 }) {
-  // o dourado "chrome" pinta o texto; com Título ativo, as cores são do título
-  const effect = font.effect && !(withTitle && font.effect === 'chrome') ? `nfx-${font.effect}` : '';
+  // efeitos que pintam o texto (dourado, holográfico, fogo...) cedem as cores ao Título ativo
+  const effect = font.effect && !(withTitle && PAINT_EFFECTS.has(font.effect)) ? `nfx-${font.effect}` : '';
   return <span className={`nx-namefont nf-${font.font} ${effect}`}>{children}</span>;
 }
 
@@ -535,33 +566,32 @@ export function CosmeticTag({
   const tag = getNitroItem(cosmetics?.tag, 'tag');
   const badge = displaysNitro(profile) === true;
   if (!tag && !badge) return null;
-  if (!tag) return <NitroBadge className={className} />;
+  const card = profile ? (
+    <NitroCardTrigger profile={profile}>
+      <NitroBadge animated />
+    </NitroCardTrigger>
+  ) : (
+    <NitroBadge animated />
+  );
+  if (!tag) return <span className={`inline-flex ${className}`}>{card}</span>;
   if (!badge) return <TagPill tagId={tag.id} className={className} />;
   return (
     <span className={`inline-flex items-center gap-1 ${className}`}>
-      <NitroBadge />
+      {card}
       <TagPill tagId={tag.id} />
     </span>
   );
 }
 
-/** Selo do Insight Nitro (ao lado do nome/patente). Ícone próprio, não lucide. */
-export function NitroBadge({ className = '', size = 15 }: { className?: string; size?: number }) {
+/** Selo do Insight Nitro (ao lado do nome/patente): cristal 3D renderizado no Blender (scripts/nitro-blender/medal.py). */
+export function NitroBadge({ className = '', size = 15, animated = false }: { className?: string; size?: number; animated?: boolean }) {
+  const px = Math.round(size * 1.15);
   return (
-    <span className={`nx-badge ${className}`} title="Insight Nitro" aria-label="Membro Insight Nitro" role="img">
-      <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden>
-        <defs>
-          <linearGradient id="nxBadgeG" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#7dd3fc" />
-            <stop offset="0.5" stopColor="#c084fc" />
-            <stop offset="1" stopColor="#f472b6" />
-          </linearGradient>
-        </defs>
-        <path d="M12 1.6 21 6.8v10.4L12 22.4 3 17.2V6.8Z" fill="url(#nxBadgeG)" stroke="#1e1b4b" strokeWidth="1.3" strokeLinejoin="round" />
-        <path d="M12 1.6 21 6.8 12 12 3 6.8Z" fill="#ffffff" fillOpacity="0.28" />
-        <path d="M13.4 5.2 8.6 12.6h3l-1 6.2 4.8-7.4h-3Z" fill="#ffffff" stroke="#1e1b4b" strokeWidth="0.9" strokeLinejoin="round" />
-      </svg>
-      <span aria-hidden className="nx-badge-shine" />
+    <span className={`nx-badge nx-badge--3d ${className}`} aria-label="Membro Insight Nitro" role="img" style={{ width: px, height: px }}>
+      <picture>
+        {animated && <source srcSet="/nitro/medal/nitro-still.webp" media="(prefers-reduced-motion: reduce)" />}
+        <img src={animated ? '/nitro/medal/nitro.webp' : '/nitro/medal/nitro-still.webp'} alt="" width={px} height={px} draggable={false} decoding="async" />
+      </picture>
     </span>
   );
 }
@@ -577,7 +607,7 @@ export function TagPill({ tagId, className = '' }: { tagId: string; className?: 
       : `linear-gradient(115deg, ${tag.bg} 0%, color-mix(in srgb, ${tag.border} 35%, ${tag.bg}) 50%, ${tag.bg} 100%)`;
     const style: CSSVars = { '--nx-tbg': tag.bg, '--nx-tfg': tag.fg, '--nx-tb': tag.border, '--nx-tg': grad };
     return (
-      <span className={`nx-tag nx-tag--art ${className}`} style={style} title={tag.name} data-rarity={tag.rarity}>
+      <span className={`nx-tag nx-tag--art ${tag.mono ? 'font-mono tracking-wider' : ''} ${className}`} style={style} title={tag.name} data-rarity={tag.rarity}>
         <svg className="nx-tag-scene" viewBox="0 0 120 20" preserveAspectRatio="xMidYMid slice" aria-hidden>
           {art.scene}
         </svg>

@@ -10,7 +10,8 @@ import {
 } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { Profile } from '@/types/database';
-import { NitroCosmetics, NitroItem, getNitroItem } from '@/lib/nitro/catalog';
+import { NitroCosmetics, NitroItem, getNitroItem, type AchievementKey } from '@/lib/nitro/catalog';
+import { resolveRotation } from '@/lib/nitro/features';
 import { filterCosmetics, itemLockReason, type LockReason } from '@/lib/nitro/access';
 import {
   NITRO_KILL_SWITCH,
@@ -53,6 +54,8 @@ interface NitroContextValue {
   setPreviewTheme: (id: string | null) => void;
   /** Por que o item está bloqueado para quem está logado (null = pode usar). */
   lockReason: (item: NitroItem) => LockReason;
+  /** Metas cumpridas por quem está logado (itens de conquista). */
+  achievements: AchievementKey[];
 }
 
 const NitroContext = createContext<NitroContextValue>({
@@ -67,6 +70,7 @@ const NitroContext = createContext<NitroContextValue>({
   previewTheme: null,
   setPreviewTheme: () => {},
   lockReason: () => 'nitro',
+  achievements: [],
 });
 
 /** Guardado no aparelho para aplicar o tema antes da hidratação (sem piscar). */
@@ -79,6 +83,7 @@ export function NitroProvider({ children }: { children: React.ReactNode }) {
   const [prefs, setPrefsState] = useState<NitroViewerPrefs>(DEFAULT_PREFS);
   const [overrides, setOverrides] = useState<Record<string, NitroCosmetics | null>>({});
   const [previewTheme, setPreviewTheme] = useState<string | null>(null);
+  const [achievements, setAchievements] = useState<AchievementKey[]>([]);
 
   useEffect(() => {
     try {
@@ -128,6 +133,12 @@ export function NitroProvider({ children }: { children: React.ReactNode }) {
       if (!active) return;
       setViewer((data as Profile) || null);
       setReady(true);
+      if (data) {
+        // conquistas contam posts e curtidas: busca depois, sem segurar a tela
+        supabase.rpc('my_achievements').then(({ data: keys }) => {
+          if (active && Array.isArray(keys)) setAchievements(keys as AchievementKey[]);
+        });
+      }
     }
 
     load();
@@ -229,7 +240,8 @@ export function NitroProvider({ children }: { children: React.ReactNode }) {
     async (next: NitroCosmetics) => {
       if (!viewer) return { ok: false, error: 'Entre na sua conta.' };
       // só vai o que esta conta pode usar (o banco confere de novo, item a item)
-      next = filterCosmetics(next, viewer) || {};
+      const ctx = { achievements, savedCosmetics: viewer.cosmetics };
+      next = filterCosmetics(next, viewer, ctx) || {};
       const payload = {
         title: next.title ?? null,
         tag: next.tag ?? null,
@@ -242,6 +254,9 @@ export function NitroProvider({ children }: { children: React.ReactNode }) {
         rainbow: next.rainbow ?? true,
         font: next.font ?? null,
         theme: next.theme ?? null,
+        banner: next.banner ?? null,
+        favorites: next.favorites ?? null,
+        rotate: next.rotate ?? false,
       };
       const { data, error } = await supabase.rpc('set_my_cosmetics', { p_cosmetics: payload });
       if (error) return { ok: false, error: error.message };
@@ -250,14 +265,21 @@ export function NitroProvider({ children }: { children: React.ReactNode }) {
       setOverrides((prev) => ({ ...prev, [viewer.id]: saved }));
       return { ok: true };
     },
-    [supabase, viewer]
+    [supabase, viewer, achievements]
   );
 
-  const lockReason = useCallback((item: NitroItem) => itemLockReason(item, viewer), [viewer]);
+  const lockReason = useCallback(
+    (item: NitroItem) =>
+      itemLockReason(item, viewer, {
+        achievements,
+        equipped: (viewer?.cosmetics as Record<string, unknown> | null | undefined)?.[item.kind] as string | null | undefined,
+      }),
+    [viewer, achievements]
+  );
 
   const value = useMemo(
-    () => ({ ready, viewer, hasAccess, entitlement, prefs, setPrefs, overrides, saveCosmetics, previewTheme, setPreviewTheme, lockReason }),
-    [ready, viewer, hasAccess, entitlement, prefs, setPrefs, overrides, saveCosmetics, previewTheme, lockReason]
+    () => ({ ready, viewer, hasAccess, entitlement, prefs, setPrefs, overrides, saveCosmetics, previewTheme, setPreviewTheme, lockReason, achievements }),
+    [ready, viewer, hasAccess, entitlement, prefs, setPrefs, overrides, saveCosmetics, previewTheme, lockReason, achievements]
   );
 
   return <NitroContext.Provider value={value}>{children}</NitroContext.Provider>;
@@ -278,8 +300,8 @@ export function useProfileCosmetics(
   if (!profile || NITRO_KILL_SWITCH) return null;
   const cosmetics = profile.id in overrides ? overrides[profile.id] : profile.cosmetics || null;
   if (!cosmetics) return null;
-  // cada item vale só enquanto a conta pode usá-lo (patente pelo nível, resto pelo Nitro)
-  return filterCosmetics(cosmetics, profile);
+  // rotação diária dos favoritos; depois, cada item vale só enquanto a conta pode usá-lo
+  return filterCosmetics(resolveRotation(cosmetics), profile);
 }
 
 /** Aparelho com poucos núcleos/memória ou modo de economia de dados. */

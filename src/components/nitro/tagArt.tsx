@@ -4,6 +4,8 @@
  * Animações só com transform/opacity (classes ta-* em nitro.css).
  */
 import type { ReactNode } from 'react';
+import { TAG_ART2 } from './tagArt2';
+import { TAG_ART3 } from './tagArt3';
 
 export interface TagArt {
   icon: ReactNode;
@@ -937,4 +939,6 @@ export const TAG_ART: Record<string, TagArt> = {
       </g>
     ),
   },
+  ...TAG_ART2,
+  ...TAG_ART3,
 };

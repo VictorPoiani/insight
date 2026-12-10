@@ -13,11 +13,15 @@ import {
   TagItem,
   ThemeItem,
   TitleItem,
+  type BannerItem,
 } from '@/lib/nitro/catalog';
 import { ThemeMiniature } from '@/components/nitro/ThemeMiniature';
 import { useNitro } from '@/components/nitro/NitroProvider';
-import { FramePreview, NameFont, NitroBadge, TagPill, TitleText } from '@/components/nitro/Cosmetics';
+import { CosmeticAvatar, FramePreview, NameFont, NitroBadge, TagPill, TitleText } from '@/components/nitro/Cosmetics';
 import { IntroOverlay } from '@/components/nitro/ProfileIntro';
+import { BannerArt } from '@/components/nitro/NitroBanner';
+import { NitroReactionGlyph } from '@/components/nitro/NitroReactions';
+import { NITRO_REACTIONS, NITRO_SETS } from '@/lib/nitro/features';
 import { InsightAsterisk } from '@/components/brand/InsightAsterisk';
 import { NITRO_PRICE_BRL, describeNitroSource } from '@/lib/nitro/entitlement';
 import { useNitroBilling } from '@/lib/nitro/useNitroBilling';
@@ -32,6 +36,11 @@ const TAGS = NITRO_ITEMS.filter((i): i is TagItem => i.kind === 'tag' && nitroOn
 const INTROS = NITRO_ITEMS.filter((i): i is IntroItem => i.kind === 'intro' && nitroOnly(i));
 const THEMES = NITRO_ITEMS.filter((i): i is ThemeItem => i.kind === 'theme');
 const FONTS = NITRO_ITEMS.filter((i): i is FontItem => i.kind === 'font');
+const BANNERS = NITRO_ITEMS.filter((i): i is BannerItem => i.kind === 'banner');
+/** Vitrine da página de planos: alguns banners que se revezam. */
+const BANNER_SHOW = ['banner-ipe', 'banner-galaxia', 'banner-neon', 'banner-biolum', 'banner-aurora', 'banner-synthwave']
+  .map((id) => BANNERS.find((b) => b.id === id))
+  .filter((b): b is BannerItem => !!b);
 
 /** Troca o índice a cada `ms` (pausado com movimento reduzido). */
 function useCycle(length: number, ms: number) {
@@ -174,6 +183,7 @@ export default function NitroCheckoutPage() {
   const introI = useCycle(INTROS.length, 2600);
   const themeI = useCycle(THEMES.length, 2400);
   const fontI = useCycle(FONTS.length, 1700);
+  const bannerI = useCycle(BANNER_SHOW.length, 4000);
   const avatar = viewer?.avatar_url || AVATAR;
   const name = viewer?.display_name || viewer?.full_name || viewer?.username || 'Seu nome';
 
@@ -431,6 +441,54 @@ export default function NitroCheckoutPage() {
               />
             </Reveal>
 
+            <Reveal delay={170} className="na-span-2">
+              <Perk
+                wide
+                title="Banner animado"
+                stat={`${BANNERS.length} loops`}
+                text="Ipê em flor, aurora boreal, galáxia espiral, chuva de neon, mar bioluminescente e mais: loops sem emenda no lugar da capa do perfil, com parallax ao rolar. Tem banner de época e banner de conquista."
+                preview={
+                  <div className="relative w-full h-full min-h-[110px] rounded-xl overflow-hidden">
+                    {BANNER_SHOW[bannerI] && <BannerArt key={BANNER_SHOW[bannerI].id} item={BANNER_SHOW[bannerI]} />}
+                    {BANNER_SHOW[bannerI] && (
+                      <span className="absolute left-2 bottom-2 text-[10px] font-semibold text-white/90 bg-black/40 rounded-full px-2 py-0.5 backdrop-blur-sm">
+                        {BANNER_SHOW[bannerI].name}
+                      </span>
+                    )}
+                  </div>
+                }
+              />
+            </Reveal>
+
+            <Reveal delay={180}>
+              <Perk
+                title="Reações animadas"
+                stat={`${NITRO_REACTIONS.length} reações`}
+                text="Fogo que solta faíscas, coração que bate, foguete que decola… todo mundo vê, só o Nitro usa."
+                preview={
+                  <span className="flex items-center gap-2">
+                    {NITRO_REACTIONS.slice(0, 4).map((r) => (
+                      <NitroReactionGlyph key={r.key} reaction={r.key} size={28} />
+                    ))}
+                  </span>
+                }
+              />
+            </Reveal>
+
+            <Reveal delay={190}>
+              <Perk
+                title="Conjuntos e rotação"
+                stat={`${NITRO_SETS.length} conjuntos`}
+                text="Complete um conjunto e ganhe faíscas orbitando a moldura. Favorite itens e seu perfil troca de visual a cada dia."
+                preview={
+                  <CosmeticAvatar profile={{ id: 'nitro-set-demo' }} size={64} preview={NITRO_SETS[0].items} live>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={avatar} alt="" className="rounded-full object-cover bg-neutral-800" style={{ width: 64, height: 64 }} />
+                  </CosmeticAvatar>
+                }
+              />
+            </Reveal>
+
             <Reveal delay={200}>
               <Perk
                 title="Insight* em Rainbow"
@@ -446,7 +504,7 @@ export default function NitroCheckoutPage() {
             <Reveal delay={240}>
               <Perk
                 title="Selo Nitro"
-                text="Ao lado do seu nome em posts, respostas, notificações e no perfil."
+                text="Animado, ao lado do seu nome. Quem passa o mouse vê o seu cartão Nitro: conjunto, itens e visitas da abertura."
                 preview={
                   <span className="na-badge-demo">
                     <strong>{name}</strong> <NitroBadge size={20} />

@@ -4,7 +4,7 @@ import { ask as confirmDialog } from '@/lib/ui/feedback';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Check, Lock, Play, Sparkles, Zap } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Check, Eye, Lock, Play, Repeat, Sparkles, Star, Trophy, Zap } from 'lucide-react';
 import {
   IntroItem,
   KIND_LABELS,
@@ -18,8 +18,21 @@ import {
   getCollection,
   getNitroItem,
   NITRO_BUNDLES,
+  NITRO_SLOTS,
+  ACHIEVEMENTS,
   type NitroBundle,
 } from '@/lib/nitro/catalog';
+import {
+  MAX_FAVORITES,
+  NITRO_SETS,
+  seasonHint,
+  seasonalNow,
+  setProgress,
+  toggleFavorite,
+  type NitroSet,
+} from '@/lib/nitro/features';
+import { BannerArt } from '@/components/nitro/NitroBanner';
+import { useItemViews, formatViews } from '@/components/nitro/useItemViews';
 import { useNitro } from '@/components/nitro/NitroProvider';
 import {
   CosmeticAvatar,
@@ -112,7 +125,7 @@ function NitroStatusCard() {
   );
 }
 
-const KIND_ORDER: NitroKind[] = ['frame', 'theme', 'title', 'font', 'tag', 'intro'];
+const KIND_ORDER: NitroKind[] = ['frame', 'banner', 'theme', 'title', 'font', 'tag', 'intro'];
 const KIND_PARAM: Record<string, NitroKind> = {
   frame: 'frame',
   moldura: 'frame',
@@ -127,6 +140,8 @@ const KIND_PARAM: Record<string, NitroKind> = {
   font: 'font',
   fonte: 'font',
   nome: 'font',
+  banner: 'banner',
+  capa: 'banner',
 };
 
 const RARITY_CLASS: Record<string, string> = {
@@ -174,11 +189,15 @@ function NitroGallery() {
 
   const dirty = useMemo(() => {
     const keys: (keyof NitroCosmetics)[] = [
-      'frame', 'title', 'tag', 'intro', 'font', 'theme', 'frameEnabled', 'frameAnimated', 'introEnabled', 'levelAnimation', 'rainbow',
+      'frame', 'title', 'tag', 'intro', 'font', 'theme', 'banner', 'frameEnabled', 'frameAnimated', 'introEnabled', 'levelAnimation', 'rainbow', 'rotate',
     ];
     const norm = (v: unknown, k: keyof NitroCosmetics) =>
-      v === undefined || v === null ? (k.endsWith('Enabled') || k.endsWith('Animated') || k === 'levelAnimation' || k === 'rainbow' ? true : null) : v;
-    return keys.some((k) => norm(draft[k], k) !== norm(savedCosmetics[k], k));
+      v === undefined || v === null
+        ? k === 'rotate' ? false : k.endsWith('Enabled') || k.endsWith('Animated') || k === 'levelAnimation' || k === 'rainbow' ? true : null
+        : v;
+    const favKey = (c: NitroCosmetics) =>
+      JSON.stringify(NITRO_SLOTS.map((sl) => c.favorites?.[sl] || []));
+    return keys.some((k) => norm(draft[k], k) !== norm(savedCosmetics[k], k)) || favKey(draft) !== favKey(savedCosmetics);
   }, [draft, savedCosmetics]);
 
   const items = useMemo(
@@ -202,7 +221,7 @@ function NitroGallery() {
   // Todos navegam e experimentam; cada um salva só o que pode usar:
   // itens de patente pelo nível (exclusivos) e o resto com o Nitro.
   const previewOnly = !viewer;
-  const lockedInDraft = (['frame', 'title', 'tag', 'intro', 'font', 'theme'] as const)
+  const lockedInDraft = NITRO_SLOTS
     .map((slot) => (draft[slot] ? NITRO_ITEMS.find((i) => i.id === draft[slot] && i.kind === slot) : null))
     .filter((i): i is NitroItem => !!i && lockReason(i) !== null);
   const me = viewer
@@ -211,6 +230,18 @@ function NitroGallery() {
   const level = viewer?.contributor_level ?? 0;
   const displayName = viewer?.display_name || viewer?.full_name || viewer?.username || 'Seu nome';
   const avatar = viewer?.avatar_url || '/assets/net/default-perfil';
+
+  function toggleFav(item: NitroItem) {
+    setDraft((prev) => toggleFavorite(prev, slotOf(item.kind) as NitroKind, item.id));
+    setStatus(null);
+  }
+
+  function applySet(set: NitroSet) {
+    setDraft((prev) => ({ ...prev, ...set.items }));
+    setStatus(previewOnly ? `Experimentando o conjunto ${set.name}.` : `Conjunto ${set.name} equipado — toque em Salvar.`);
+  }
+
+  const seasonal = seasonalNow(NITRO_ITEMS);
 
   function toggleItem(item: NitroItem) {
     const slot = slotOf(item.kind);
@@ -320,6 +351,40 @@ function NitroGallery() {
             />
           </div>
 
+          {/* Da temporada */}
+          {seasonal.length > 0 && (
+            <div className="px-4 sm:px-6 pt-5">
+              <SeasonShelf
+                items={seasonal}
+                avatar={avatar}
+                equipped={draft}
+                onPick={(i) => {
+                  setKind(i.kind);
+                  setCollection('all');
+                  toggleItem(i);
+                }}
+              />
+            </div>
+          )}
+
+          {/* Conjuntos */}
+          <div className="px-4 sm:px-6 pt-5">
+            <SetShelf avatar={avatar} draft={draft} onApply={applySet} />
+          </div>
+
+          {/* Vitrine: rotação diária + estatística da abertura */}
+          {!previewOnly && (
+            <div className="px-4 sm:px-6 pt-5">
+              <ShowcaseCard
+                draft={draft}
+                onRotate={(on) => setDraft((prev) => ({ ...prev, rotate: on }))}
+                viewerId={viewer!.id}
+                savedIntro={savedCosmetics.intro ?? null}
+                savedBanner={savedCosmetics.banner ?? null}
+              />
+            </div>
+          )}
+
           {/* Coleções */}
           <div className="px-4 sm:px-6 pt-5">
             <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -392,6 +457,8 @@ function NitroGallery() {
                 onToggle={() => toggleItem(item)}
                 locked={lockReason(item) !== null}
                 lock={lockReason(item)}
+                favorite={!!draft.favorites?.[slotOf(item.kind) as NitroKind]?.includes(item.id)}
+                onFavorite={previewOnly || lockReason(item) !== null && lockReason(item) !== 'season' ? undefined : () => toggleFav(item)}
                 onTest={item.kind === 'intro' ? () => setTestingIntro(item as IntroItem) : undefined}
               />
             ))}
@@ -486,9 +553,16 @@ function PreviewCard({
   lockedItems?: NitroItem[];
 }) {
   const needsNitro = lockedItems.some((i) => i.requirement.type === 'nitro');
+  const banner = getNitroItem(draft.banner, 'banner');
   return (
-    <div className="p-5 rounded-2xl bg-surface border border-border space-y-4">
-      <div className="flex flex-col items-center text-center gap-3 pt-3">
+    <div className="relative overflow-hidden p-5 rounded-2xl bg-surface border border-border space-y-4">
+      {banner && (
+        <div className="absolute inset-x-0 top-0 h-20">
+          <BannerArt item={banner} />
+          <div className="absolute inset-0 bg-gradient-to-b from-transparent to-surface" />
+        </div>
+      )}
+      <div className="relative flex flex-col items-center text-center gap-3 pt-3">
         <CosmeticAvatar profile={viewer} size={96} preview={draft} live>
           <img src={avatar} alt={displayName} className="w-24 h-24 rounded-full object-cover bg-elevated" />
         </CosmeticAvatar>
@@ -562,6 +636,8 @@ function ItemCard({
   onTest,
   locked = false,
   lock = null,
+  favorite = false,
+  onFavorite,
 }: {
   item: NitroItem;
   equipped: boolean;
@@ -571,9 +647,31 @@ function ItemCard({
   onTest?: () => void;
   locked?: boolean;
   lock?: LockReason;
+  favorite?: boolean;
+  onFavorite?: () => void;
 }) {
   const lockLabel =
-    lock === 'nitro' ? 'Nitro' : lock === 'level' && item.requirement.type === 'level' ? `Nível ${item.requirement.min}` : lock === 'event' ? 'Evento' : null;
+    lock === 'nitro'
+      ? 'Nitro'
+      : lock === 'level' && item.requirement.type === 'level'
+        ? `Nível ${item.requirement.min}`
+        : lock === 'event'
+          ? 'Evento'
+          : lock === 'achievement'
+            ? 'Conquista'
+            : lock === 'season'
+              ? 'Fora de época'
+              : null;
+  const lockTitle =
+    lock === 'level'
+      ? 'Exclusivo de quem alcança este nível — o Nitro não libera'
+      : lock === 'nitro'
+        ? 'Liberado com o Insight Nitro'
+        : lock === 'achievement' && item.requirement.type === 'achievement'
+          ? `${ACHIEVEMENTS[item.requirement.key].goal} para liberar`
+          : lock === 'season' && item.season
+            ? `Item de ${item.season.label}. ${seasonHint(item.season)}`
+            : 'Item de evento';
   const coll = getCollection(item.collection);
   const category = item.kind === 'tag' && item.category ? item.category : coll.name;
 
@@ -609,6 +707,15 @@ function ItemCard({
           </span>
         )}
         {item.kind === 'theme' && <ThemeMiniature themeId={item.id} name={displayName} />}
+        {item.kind === 'banner' && (
+          <>
+            <BannerArt item={item} />
+            <span className="absolute left-3 bottom-2 w-10 h-10 rounded-full border-2 border-background overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={avatar} alt="" className="w-full h-full object-cover" />
+            </span>
+          </>
+        )}
         {item.kind === 'intro' && (
           <span className="flex flex-col items-center gap-1.5 text-secondary">
             <Sparkles className="w-7 h-7" style={{ color: coll.colors[0] }} />
@@ -620,14 +727,32 @@ function ItemCard({
             <Check className="w-3 h-3" />
           </span>
         )}
+        {favorite && !onFavorite && (
+          <Star className="absolute bottom-2 right-2 w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+        )}
         {lockLabel && (
           <span
             className={`absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider backdrop-blur ${
               lock === 'nitro' ? 'bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-400/40' : 'bg-black/50 text-amber-300 border border-amber-400/40'
             }`}
-            title={lock === 'level' ? 'Exclusivo de quem alcança este nível — o Nitro não libera' : lock === 'nitro' ? 'Liberado com o Insight Nitro' : 'Item de evento'}
+            title={lockTitle}
           >
             <Lock className="w-2.5 h-2.5" /> {lockLabel}
+          </span>
+        )}
+        {!lock && item.requirement.type === 'achievement' && (
+          <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/40">
+            <Trophy className="w-2.5 h-2.5" /> Conquistado
+          </span>
+        )}
+        {item.season && lock !== 'season' && !lockLabel && (
+          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-black/55 text-white border border-white/20 backdrop-blur">
+            <CalendarClock className="w-2.5 h-2.5" /> {item.season.label} · {seasonHint(item.season)}
+          </span>
+        )}
+        {lock === 'season' && item.season && (
+          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-black/55 text-white border border-white/20 backdrop-blur">
+            <CalendarClock className="w-2.5 h-2.5" /> {seasonHint(item.season)}
           </span>
         )}
         {!lock && item.requirement.type === 'level' && item.requirement.min > 0 && (
@@ -656,6 +781,20 @@ function ItemCard({
               className="inline-flex items-center justify-center gap-1 px-2 py-1 rounded-full border border-border text-[11px] text-secondary hover:text-primary"
             >
               <Play className="w-3 h-3" /> Testar
+            </button>
+          )}
+          {onFavorite && (
+            <button
+              type="button"
+              onClick={onFavorite}
+              aria-pressed={favorite}
+              title={favorite ? 'Tirar dos favoritos da rotação' : 'Favoritar para a rotação diária'}
+              aria-label={favorite ? 'Tirar dos favoritos' : 'Favoritar'}
+              className={`inline-flex items-center justify-center w-7 py-1 rounded-full border text-[11px] transition-colors ${
+                favorite ? 'border-amber-400/60 text-amber-400 bg-amber-400/10' : 'border-border text-muted hover:text-amber-400'
+              }`}
+            >
+              <Star className={`w-3 h-3 ${favorite ? 'fill-amber-400' : ''}`} />
             </button>
           )}
           <button
@@ -780,6 +919,196 @@ function BundleShelf({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+
+/** Itens sazonais abertos agora, com a data em que fecham. */
+function SeasonShelf({
+  items,
+  avatar,
+  equipped,
+  onPick,
+}: {
+  items: NitroItem[];
+  avatar: string;
+  equipped: NitroCosmetics;
+  onPick: (i: NitroItem) => void;
+}) {
+  const label = items[0]?.season?.label;
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-3.5">
+      <div className="flex items-center justify-between gap-2 mb-2.5">
+        <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+          <CalendarClock className="w-3.5 h-3.5 text-accent" /> Da temporada{label ? ` · ${label}` : ''}
+        </p>
+        {items[0]?.season && <span className="text-[10px] text-muted">{seasonHint(items[0].season)} — depois só volta no ano que vem</span>}
+      </div>
+      <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {items.map((i) => {
+          const on = equipped[i.kind] === i.id;
+          return (
+            <button
+              key={i.id}
+              type="button"
+              onClick={() => onPick(i)}
+              className={`shrink-0 flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full border text-xs transition-colors ${
+                on ? 'border-accent bg-accent/10 text-primary' : 'border-border text-secondary hover:text-primary'
+              }`}
+            >
+              {i.kind === 'frame' ? (
+                <FramePreview frameId={i.id} size={26}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={avatar} alt="" className="w-[26px] h-[26px] rounded-full object-cover" />
+                </FramePreview>
+              ) : i.kind === 'tag' ? (
+                <TagPill tagId={i.id} />
+              ) : (
+                <Sparkles className="w-4 h-4 text-accent" />
+              )}
+              {i.kind !== 'tag' && <span className="font-semibold">{i.name}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Conjuntos: equipar as peças da mesma história liga o bônus (faíscas na moldura). */
+function SetShelf({ avatar, draft, onApply }: { avatar: string; draft: NitroCosmetics; onApply: (s: NitroSet) => void }) {
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-3.5">
+      <div className="mb-2.5">
+        <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+          <Sparkles className="w-3.5 h-3.5 text-accent" /> Conjuntos
+        </p>
+        <p className="text-[10px] text-muted">
+          Equipe todas as peças de um conjunto e ganhe o bônus: duas faíscas nas cores dele orbitando sua moldura, e o selo de conjunto completo no cartão Nitro.
+        </p>
+      </div>
+      <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {NITRO_SETS.map((set) => {
+          const { have, total } = setProgress(set, draft);
+          const done = have === total;
+          return (
+            <div
+              key={set.id}
+              className={`shrink-0 w-52 rounded-xl border p-2.5 flex flex-col gap-2 ${done ? 'border-transparent' : 'border-border'}`}
+              style={
+                done
+                  ? { background: `linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(120deg, ${set.colors[0]}, ${set.colors[1]}) border-box`, border: '1px solid transparent' }
+                  : undefined
+              }
+            >
+              <div className="flex items-center gap-2.5">
+                {set.items.frame && (
+                  <FramePreview frameId={set.items.frame} size={36}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={avatar} alt="" className="w-9 h-9 rounded-full object-cover bg-elevated" />
+                  </FramePreview>
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-primary truncate">{set.name}</p>
+                  <p className="text-[10px] text-muted">
+                    {done ? 'Bônus ativo' : `${have} de ${total} peças`}
+                  </p>
+                </div>
+              </div>
+              <p className="text-[10px] text-secondary leading-snug line-clamp-2">{set.lore}</p>
+              <div className="h-1 rounded-full bg-elevated overflow-hidden">
+                <div className="h-full rounded-full" style={{ width: `${(have / total) * 100}%`, background: `linear-gradient(90deg, ${set.colors[0]}, ${set.colors[1]})` }} />
+              </div>
+              <button
+                type="button"
+                onClick={() => onApply(set)}
+                disabled={done}
+                className="mt-auto px-2 py-1 rounded-full text-[11px] font-bold bg-accent text-white hover:bg-accent-hover disabled:bg-elevated disabled:text-muted"
+              >
+                {done ? 'Equipado' : 'Equipar conjunto'}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Rotação diária dos favoritos + quantas visitas o perfil teve com a abertura atual. */
+function ShowcaseCard({
+  draft,
+  onRotate,
+  viewerId,
+  savedIntro,
+  savedBanner,
+}: {
+  draft: NitroCosmetics;
+  onRotate: (on: boolean) => void;
+  viewerId: string;
+  savedIntro: string | null;
+  savedBanner: string | null;
+}) {
+  const intro = getNitroItem(savedIntro, 'intro');
+  const banner = getNitroItem(savedBanner, 'banner');
+  const views = useItemViews(viewerId, [intro?.id, banner?.id]);
+
+  const counts = NITRO_SLOTS.map((sl) => [sl, draft.favorites?.[sl]?.length ?? 0] as const).filter(([, n]) => n > 0);
+  const rotating = counts.filter(([, n]) => n >= 2);
+
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-3.5 grid gap-3 sm:grid-cols-2">
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+            <Repeat className="w-3.5 h-3.5 text-accent" /> Rotação diária
+          </p>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!!draft.rotate}
+            onClick={() => onRotate(!draft.rotate)}
+            className={`relative w-9 h-5 rounded-full transition-colors ${draft.rotate ? 'bg-accent' : 'bg-elevated border border-border'}`}
+          >
+            <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${draft.rotate ? 'left-[18px]' : 'left-0.5'}`} />
+          </button>
+        </div>
+        <p className="text-[10px] text-muted mt-1">
+          Marque <Star className="inline w-2.5 h-2.5 -mt-0.5" /> em 2 ou mais itens do mesmo tipo (até {MAX_FAVORITES}). À meia-noite, seu perfil troca para o próximo da lista.
+        </p>
+        {counts.length > 0 && (
+          <p className="text-[10px] text-secondary mt-1.5">
+            {counts.map(([sl, n]) => `${KIND_LABELS[sl].plural}: ${n}`).join(' · ')}
+            {draft.rotate && rotating.length === 0 && ' — favorite mais um para começar a girar.'}
+          </p>
+        )}
+      </div>
+      <div className="sm:border-l sm:border-border sm:pl-3">
+        <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+          <Eye className="w-3.5 h-3.5 text-accent" /> Vitrine
+        </p>
+        {intro || banner ? (
+          [intro, banner].map((it) =>
+            it ? (
+              <p key={it.id} className="text-[11px] text-secondary mt-1">
+                {views[it.id] == null ? (
+                  'Contando…'
+                ) : (
+                  <>
+                    {it.kind === 'intro' ? 'Abertura' : 'Banner'} “{it.name}”:{' '}
+                    <strong className="text-primary">{formatViews(views[it.id])}</strong>{' '}
+                    {views[it.id] === 1 ? 'visita' : 'visitas'}.
+                  </>
+                )}
+              </p>
+            ) : null
+          )
+        ) : (
+          <p className="text-[10px] text-muted mt-1">Salve uma abertura ou um banner para começar a contar quantas visitas eles recebem.</p>
+        )}
+        <p className="text-[10px] text-muted mt-1">Conta uma visita por pessoa por dia, sem contar você.</p>
+      </div>
     </div>
   );
 }

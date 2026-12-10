@@ -1053,6 +1053,14 @@ html[data-reduce-motion='true'] .nx-intro {
 .nf-datilo { font-family: var(--nf-datilo), ui-monospace, monospace; font-weight: 400; font-size: 0.98em; }
 .nf-aquarela { font-family: var(--nf-aquarela), cursive; font-weight: 700; font-size: 1.08em; }
 .nf-spray { font-family: var(--nf-spray), sans-serif; font-weight: 400; font-size: 1.04em; }
+.nf-editorial { font-family: var(--nf-editorial), Georgia, serif; font-style: italic; font-weight: 400; font-size: 1.18em; letter-spacing: -0.01em; }
+.nf-geo { font-family: var(--nf-geo), sans-serif; font-weight: 700; font-size: 0.9em; letter-spacing: -0.02em; }
+.nf-deco { font-family: var(--nf-deco), sans-serif; font-weight: 400; font-size: 1.08em; letter-spacing: 0.12em; text-transform: uppercase; }
+.nf-giz { font-family: var(--nf-giz), cursive; font-weight: 700; font-size: 1.04em; letter-spacing: 0.02em; }
+.nf-bolha { font-family: var(--nf-bolha), sans-serif; font-weight: 400; font-size: 1.02em; letter-spacing: 0.02em; }
+.nf-estencil { font-family: var(--nf-estencil), sans-serif; font-weight: 400; font-size: 0.96em; letter-spacing: 0.05em; text-transform: uppercase; }
+.nf-vapor { font-family: var(--nf-vapor), sans-serif; font-weight: 400; font-size: 0.98em; letter-spacing: 0.08em; }
+.nf-letreiro { font-family: var(--nf-letreiro), serif; font-weight: 400; font-size: 1.06em; letter-spacing: 0.04em; }
 
 /* efeitos (combinam com a cor do Título, se houver) */
 .nfx-block { text-shadow: 0.1em 0.1em 0 rgba(0, 0, 0, 0.45); }
@@ -1115,6 +1123,52 @@ html[data-reduce-motion='true'] .nx-intro {
 .nfx-spray {
   text-shadow: 0 0 2px var(--accent), 0 0 6px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent), 2px 2px 0 rgba(0, 0, 0, 0.45);
 }
+.nfx-deco {
+  background: linear-gradient(180deg, #fff3c4 0%, #e8c26a 40%, #9a6b1f 62%, #f5d98b 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 0.5px rgba(255, 236, 179, 0.9)) drop-shadow(0 1px 0 rgba(90, 60, 10, 0.55));
+  padding: 0.08em 0.2em;
+  border-top: 1px solid rgba(232, 194, 106, 0.55);
+  border-bottom: 1px solid rgba(232, 194, 106, 0.55);
+  box-shadow: inset 0 3px 0 -2px rgba(232, 194, 106, 0.35), inset 0 -3px 0 -2px rgba(232, 194, 106, 0.35);
+}
+.nfx-chalk {
+  color: rgba(248, 250, 252, 0.92);
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.85), 0.5px 0.5px 2px rgba(255, 255, 255, 0.45), -1px 0 3px rgba(255, 255, 255, 0.25);
+  -webkit-mask-image: repeating-linear-gradient(115deg, #000 0 2px, rgba(0, 0, 0, 0.72) 2px 3px, #000 3px 5px);
+  mask-image: repeating-linear-gradient(115deg, #000 0 2px, rgba(0, 0, 0, 0.72) 2px 3px, #000 3px 5px);
+}
+.nx-title-wrap .nfx-chalk .nx-title { -webkit-mask-image: none; mask-image: none; }
+.nfx-bubble {
+  color: #ff8fc8;
+  text-shadow:
+    0 -0.03em 0 rgba(255, 255, 255, 0.85),
+    0 0.04em 0 #e0569a,
+    0 0.08em 0 #c23d80,
+    0 0.12em 0.1em rgba(120, 20, 70, 0.45);
+}
+.nfx-stencil {
+  -webkit-mask-image: linear-gradient(180deg, #000 0 47%, transparent 47% 53%, #000 53%);
+  mask-image: linear-gradient(180deg, #000 0 47%, transparent 47% 53%, #000 53%);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 30%, transparent));
+}
+.nfx-vapor {
+  background-image: linear-gradient(180deg, #ff71ce 0%, #ff9be0 40%, #b967ff 60%, #01cdfe 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(2px 2px 0 rgba(1, 205, 254, 0.55)) drop-shadow(-1px -1px 0 rgba(255, 113, 206, 0.35));
+}
+.nfx-marquee {
+  color: #fff7e0;
+  text-shadow: 0 0 2px #fff, 0 0 8px #fbbf24, 0 0 16px rgba(251, 191, 36, 0.6);
+  padding: 0.12em 0.4em;
+  border-radius: 0.35em;
+  background:
+    radial-gradient(circle, #fde68a 0 1.6px, transparent 2.2px) 0 0 / 0.5em 0.5em repeat-x,
+    radial-gradient(circle, #fde68a 0 1.6px, transparent 2.2px) 0 100% / 0.5em 0.5em repeat-x,
+    rgba(127, 29, 29, 0.55);
+  animation: nfx-bulbs 1.2s steps(2, end) infinite;
+}
+@keyframes nfx-bulbs { to { background-position: 0.25em 0, -0.25em 100%, 0 0; } }
 @keyframes nfx-slide { from { background-position: 0% 50%; } to { background-position: 200% 50%; } }
 @keyframes nfx-rise { from { background-position: 50% 100%; } to { background-position: 50% 0%; } }
 @keyframes nfx-rgb {
@@ -1129,7 +1183,7 @@ html[data-reduce-motion='true'] .nx-intro {
 }
 @keyframes nfx-caret { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .nfx-holo, .nfx-gilded, .nfx-fire, .nfx-ice, .nfx-watercolor, .nfx-rgbsplit, .nfx-flicker, .nfx-caret::after { animation: none; }
+  .nfx-holo, .nfx-gilded, .nfx-fire, .nfx-ice, .nfx-watercolor, .nfx-rgbsplit, .nfx-flicker, .nfx-caret::after, .nfx-marquee { animation: none; }
 }
 /* com Título ativo, as cores vêm do título */
 .nx-title-wrap .nx-namefont .nx-title { font: inherit; letter-spacing: inherit; }

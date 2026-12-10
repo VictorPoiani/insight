@@ -93,7 +93,7 @@ function NitroStatusCard() {
     <div className="rounded-2xl border border-border bg-surface p-3.5 flex flex-wrap items-center gap-3">
       <div className="flex-1 min-w-[180px]">
         <p className="text-xs font-bold text-primary flex items-center gap-1.5">
-          <Zap className="w-3.5 h-3.5 text-accent" /> Seu Nitro
+          <Zap className="w-3.5 h-3.5 text-muted" /> Seu Nitro
         </p>
         <p className="text-[11px] text-muted">{describeNitroSource(entitlement)}</p>
         <p className="text-[10px] text-muted mt-0.5">
@@ -142,13 +142,6 @@ const KIND_PARAM: Record<string, NitroKind> = {
   nome: 'font',
   banner: 'banner',
   capa: 'banner',
-};
-
-const RARITY_CLASS: Record<string, string> = {
-  comum: 'text-zinc-400',
-  rara: 'text-sky-400',
-  épica: 'text-fuchsia-400',
-  lendária: 'text-amber-400',
 };
 
 function slotOf(kind: NitroKind): keyof NitroCosmetics {
@@ -280,15 +273,15 @@ function NitroGallery() {
           <p className="text-[11px] text-muted">Galeria de personalização de perfil</p>
         </div>
         {(!NITRO_PUBLIC || !billing.enabled) && (
-          <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-400 text-[10px] font-bold uppercase tracking-wider">
+          <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-border text-muted text-[11px] font-medium">
             <Lock className="w-3 h-3" /> {!NITRO_PUBLIC ? (hasAccess ? 'Beta fechada · admin' : 'Em breve') : 'Assinatura em breve'}
           </span>
         )}
         <Link
           href="/nitro/assinar"
-          className="nx-cta-mini inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-white text-xs font-bold"
+          className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-primary text-background text-xs font-semibold hover:opacity-90 transition-opacity"
         >
-          <Zap className="w-3.5 h-3.5" /> {hasAccess ? 'Planos' : 'Assinar'}
+          {hasAccess ? 'Planos' : 'Conhecer o Nitro'}
         </Link>
       </div>
 
@@ -299,18 +292,20 @@ function NitroGallery() {
             {!hasAccess ? (
               <Link
                 href="/nitro/assinar"
-                className="nx-cta-banner block rounded-2xl p-4 text-white"
+                className="group flex items-center gap-4 rounded-2xl border border-border bg-surface p-4 hover:border-primary/30 transition-colors"
               >
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-80">
-                  {billing.enabled ? 'Insight Nitro' : 'Assinatura em breve'}
+                <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-primary">
+                  Seu perfil, do seu jeito{billing.enabled ? '' : ' · assinatura em breve'}
                 </p>
-                <p className="text-base font-extrabold">Seu perfil, em outro nível.</p>
-                <p className="text-xs opacity-90">
+                <p className="text-xs text-muted mt-0.5 leading-relaxed">
                   {viewer && level > 0
                     ? `A moldura e a tag do Nível ${level}${level >= 4 ? ' (com abertura animada)' : ''} já são suas. `
                     : ''}
                   Experimente qualquer item no provador — os com cadeado são do Nitro{billing.enabled ? '' : ', que abre em breve'}. Grátis para sempre no Nível 5.
                 </p>
+                </div>
+                <span className="shrink-0 text-xs font-semibold text-secondary group-hover:text-primary transition-colors">Ver planos →</span>
               </Link>
             ) : (
               <NitroStatusCard />
@@ -392,7 +387,7 @@ function NitroGallery() {
                 type="button"
                 onClick={() => setCollection('all')}
                 className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                  collection === 'all' ? 'bg-accent text-white border-accent' : 'bg-surface border-border text-secondary hover:text-primary'
+                  collection === 'all' ? 'bg-primary text-background border-primary' : 'border-border text-secondary hover:text-primary'
                 }`}
               >
                 Todas
@@ -403,13 +398,8 @@ function NitroGallery() {
                   type="button"
                   onClick={() => setCollection(c.id)}
                   className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                    collection === c.id ? 'text-white border-transparent' : 'bg-surface border-border text-secondary hover:text-primary'
+                    collection === c.id ? 'bg-primary text-background border-primary' : 'border-border text-secondary hover:text-primary'
                   }`}
-                  style={
-                    collection === c.id
-                      ? { background: `linear-gradient(90deg, ${c.colors[0]}, ${c.colors[1]})` }
-                      : undefined
-                  }
                 >
                   <span
                     className="w-2 h-2 rounded-full"
@@ -430,7 +420,7 @@ function NitroGallery() {
                   type="button"
                   onClick={() => setKind(k)}
                   className={`shrink-0 whitespace-nowrap px-3 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors ${
-                    kind === k ? 'border-accent text-primary' : 'border-transparent text-muted hover:text-primary'
+                    kind === k ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-primary'
                   }`}
                 >
                   {KIND_LABELS[k].plural}
@@ -593,7 +583,7 @@ function PreviewCard({
           type="button"
           onClick={onSave}
           disabled={!locked && (!dirty || saving)}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-xs font-bold disabled:opacity-40"
+          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-primary text-background hover:opacity-90 text-xs font-semibold disabled:opacity-40"
         >
           {locked ? (
             <>
@@ -678,7 +668,7 @@ function ItemCard({
   return (
     <div
       className={`group relative flex flex-col rounded-2xl border bg-surface overflow-hidden transition-colors ${
-        equipped ? 'border-accent ring-1 ring-accent/50' : 'border-border hover:border-accent/50'
+        equipped ? 'border-primary/60 ring-1 ring-primary/30' : 'border-border hover:border-primary/25'
       }`}
     >
       <button
@@ -686,7 +676,7 @@ function ItemCard({
         onClick={onToggle}
         className="relative h-32 flex items-center justify-center overflow-hidden"
         style={{
-          background: `radial-gradient(circle at 50% 40%, ${coll.colors[0]}33, transparent 70%), linear-gradient(160deg, ${coll.colors[1]}22, transparent)`,
+          background: `radial-gradient(circle at 50% 45%, ${coll.colors[0]}1a, transparent 70%)`,
         }}
         aria-label={`${equipped ? 'Remover' : 'Equipar'} ${item.name}`}
       >
@@ -723,7 +713,7 @@ function ItemCard({
           </span>
         )}
         {equipped && (
-          <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-accent text-white flex items-center justify-center">
+          <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-primary text-background flex items-center justify-center">
             <Check className="w-3 h-3" />
           </span>
         )}
@@ -732,16 +722,14 @@ function ItemCard({
         )}
         {lockLabel && (
           <span
-            className={`absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider backdrop-blur ${
-              lock === 'nitro' ? 'bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-400/40' : 'bg-black/50 text-amber-300 border border-amber-400/40'
-            }`}
+            className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/45 text-white/85 backdrop-blur"
             title={lockTitle}
           >
             <Lock className="w-2.5 h-2.5" /> {lockLabel}
           </span>
         )}
         {!lock && item.requirement.type === 'achievement' && (
-          <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/40">
+          <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/45 text-amber-200 backdrop-blur">
             <Trophy className="w-2.5 h-2.5" /> Conquistado
           </span>
         )}
@@ -756,23 +744,18 @@ function ItemCard({
           </span>
         )}
         {!lock && item.requirement.type === 'level' && item.requirement.min > 0 && (
-          <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-400/40">
+          <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/45 text-emerald-200 backdrop-blur">
             <Check className="w-2.5 h-2.5" /> Seu nível
           </span>
         )}
       </button>
 
       <div className="p-3 flex-1 flex flex-col gap-1.5 border-t border-border">
-        <p className="text-xs font-bold text-primary leading-tight">{item.name}</p>
-        <p className="text-[10px] text-muted leading-snug line-clamp-2">{item.description}</p>
-        <div className="mt-auto pt-1 flex items-center justify-between gap-1 text-[10px]">
-          <span className="text-secondary truncate">
-            {category} · <span className={RARITY_CLASS[item.rarity]}>{item.rarity}</span>
-          </span>
-          <span className="shrink-0 px-1.5 py-0.5 rounded bg-elevated border border-border text-muted">
-            {describeRequirement(item.requirement)}
-          </span>
-        </div>
+        <p className="text-[13px] font-semibold text-primary leading-tight">{item.name}</p>
+        <p className="text-[11px] text-muted leading-snug line-clamp-2">{item.description}</p>
+        <p className="mt-auto pt-1 text-[11px] text-muted truncate">
+          {category} · {item.rarity}
+        </p>
         <div className="flex gap-1.5 pt-1">
           {onTest && (
             <button
@@ -800,8 +783,8 @@ function ItemCard({
           <button
             type="button"
             onClick={onToggle}
-            className={`flex-1 px-2 py-1 rounded-full text-[11px] font-bold transition-colors ${
-              equipped ? 'bg-elevated border border-border text-secondary hover:text-danger' : 'bg-accent text-white hover:bg-accent-hover'
+            className={`flex-1 px-2 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
+              equipped ? 'border border-border text-secondary hover:text-danger' : 'border border-border text-primary hover:bg-elevated'
             }`}
           >
             {equipped ? 'Remover' : locked ? 'Experimentar' : 'Equipar'}
@@ -857,12 +840,9 @@ function BundleShelf({
           <div
             key={b.id}
             className={`relative overflow-hidden rounded-2xl border ${
-              b.featured ? 'border-fuchsia-500/50 p-4 sm:p-5' : 'border-border p-3'
+              b.featured ? 'border-border p-4 sm:p-5' : 'border-border p-3'
             } bg-surface`}
           >
-            {b.featured && (
-              <div aria-hidden className="absolute inset-0 opacity-30 pointer-events-none bg-[radial-gradient(circle_at_10%_0%,#7c3aed,transparent_55%),radial-gradient(circle_at_100%_100%,#db2777,transparent_55%)]" />
-            )}
             <div className="relative flex flex-wrap items-center gap-4">
               {frame && (
                 <FramePreview frameId={frame.id} size={b.featured ? 76 : 52} live={b.featured}>
@@ -876,10 +856,10 @@ function BundleShelf({
                 </FramePreview>
               )}
               <div className="flex-1 min-w-[180px]">
-                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-fuchsia-400">
-                  {b.featured ? 'Super Pacote · exclusivo' : 'Pacote'}
+                <p className="text-[11px] font-medium text-muted">
+                  {b.featured ? 'Pacote de boas-vindas' : 'Pacote'}
                 </p>
-                <p className={`${b.featured ? 'text-lg' : 'text-sm'} font-extrabold text-primary`}>{b.name}</p>
+                <p className={`${b.featured ? 'text-lg' : 'text-sm'} font-bold text-primary`}>{b.name}</p>
                 <p className="text-[11px] text-muted">{b.tagline}</p>
                 {b.featured && (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -899,9 +879,7 @@ function BundleShelf({
                 className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-colors ${
                   applied
                     ? 'bg-elevated border border-border text-secondary'
-                    : b.featured
-                      ? 'text-white bg-gradient-to-r from-indigo-500 via-fuchsia-500 to-pink-500'
-                      : 'bg-accent text-white hover:bg-accent-hover'
+                    : 'bg-primary text-background hover:opacity-90'
                 }`}
               >
                 {applied ? 'Equipado' : locked ? 'Experimentar pacote' : 'Equipar pacote'}
@@ -941,7 +919,7 @@ function SeasonShelf({
     <div className="rounded-2xl border border-border bg-surface p-3.5">
       <div className="flex items-center justify-between gap-2 mb-2.5">
         <p className="text-xs font-bold text-primary flex items-center gap-1.5">
-          <CalendarClock className="w-3.5 h-3.5 text-accent" /> Da temporada{label ? ` · ${label}` : ''}
+          <CalendarClock className="w-3.5 h-3.5 text-muted" /> Da temporada{label ? ` · ${label}` : ''}
         </p>
         {items[0]?.season && <span className="text-[10px] text-muted">{seasonHint(items[0].season)} — depois só volta no ano que vem</span>}
       </div>
@@ -982,7 +960,7 @@ function SetShelf({ avatar, draft, onApply }: { avatar: string; draft: NitroCosm
     <div className="rounded-2xl border border-border bg-surface p-3.5">
       <div className="mb-2.5">
         <p className="text-xs font-bold text-primary flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-accent" /> Conjuntos
+          <Sparkles className="w-3.5 h-3.5 text-muted" /> Conjuntos
         </p>
         <p className="text-[10px] text-muted">
           Equipe todas as peças de um conjunto e ganhe o bônus: duas faíscas nas cores dele orbitando sua moldura, e o selo de conjunto completo no cartão Nitro.
@@ -1024,7 +1002,7 @@ function SetShelf({ avatar, draft, onApply }: { avatar: string; draft: NitroCosm
                 type="button"
                 onClick={() => onApply(set)}
                 disabled={done}
-                className="mt-auto px-2 py-1 rounded-full text-[11px] font-bold bg-accent text-white hover:bg-accent-hover disabled:bg-elevated disabled:text-muted"
+                className="mt-auto px-2 py-1.5 rounded-full text-[11px] font-semibold border border-border text-primary hover:bg-elevated disabled:text-muted"
               >
                 {done ? 'Equipado' : 'Equipar conjunto'}
               </button>
@@ -1062,7 +1040,7 @@ function ShowcaseCard({
       <div>
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-bold text-primary flex items-center gap-1.5">
-            <Repeat className="w-3.5 h-3.5 text-accent" /> Rotação diária
+            <Repeat className="w-3.5 h-3.5 text-muted" /> Rotação diária
           </p>
           <button
             type="button"
@@ -1086,7 +1064,7 @@ function ShowcaseCard({
       </div>
       <div className="sm:border-l sm:border-border sm:pl-3">
         <p className="text-xs font-bold text-primary flex items-center gap-1.5">
-          <Eye className="w-3.5 h-3.5 text-accent" /> Vitrine
+          <Eye className="w-3.5 h-3.5 text-muted" /> Vitrine
         </p>
         {intro || banner ? (
           [intro, banner].map((it) =>

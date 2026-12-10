@@ -228,7 +228,8 @@ export interface FontItem extends BaseItem {
   /** id curto: vira as classes nf-<font> e nfx-<effect> (nitro.css). */
   font: string;
   effect?: 'block' | 'neon' | 'outline' | 'chrome' | 'drip' | 'street' | 'glow'
-    | 'holo' | 'rgbsplit' | 'flicker' | 'gilded' | 'crt' | 'fire' | 'ice' | 'caret' | 'watercolor' | 'spray';
+    | 'holo' | 'rgbsplit' | 'flicker' | 'gilded' | 'crt' | 'fire' | 'ice' | 'caret' | 'watercolor' | 'spray'
+    | 'deco' | 'chalk' | 'bubble' | 'stencil' | 'vapor' | 'marquee';
 }
 
 /** Tema de aplicativo: muda as cores do Insight só para quem usa. */
@@ -286,7 +287,7 @@ export const NITRO_COLLECTIONS: NitroCollection[] = [
 const NITRO: NitroRequirement = { type: 'nitro' };
 
 // ============================================================================
-// ESTILOS DE TÍTULO (10)
+// ESTILOS DE TÍTULO (19)
 // ============================================================================
 
 const TITLES: TitleItem[] = [
@@ -323,6 +324,31 @@ const TITLES: TitleItem[] = [
   { id: 'title-cosmic-neon', kind: 'title', name: 'Néon Cósmico', collection: 'cosmico', rarity: 'épica', requirement: NITRO,
     description: 'Magenta e ciano respirando em néon.',
     colors: ['#e879f9', '#22d3ee', '#e879f9'], anim: 'pulse', fallback: '#e879f9', glow: 'rgba(232,121,249,0.7)' },
+  // ---- Novos (dez/2026) ----
+  { id: 'title-vidro-liquido', kind: 'title', name: 'Vidro Líquido', collection: 'cyber', rarity: 'lendária', requirement: NITRO,
+    description: 'Azul de sistema, rosa e lilás passando por baixo do nome como luz atravessando vidro. Combina com os temas Vidro.',
+    colors: ['#0a84ff', '#64d2ff', '#ff9ec7', '#bf5af2', '#0a84ff'], anim: 'flow', fallback: '#0a84ff', glow: 'rgba(10,132,255,0.45)' },
+  { id: 'title-por-do-sol', kind: 'title', name: 'Pôr do Sol', collection: 'brasil', rarity: 'épica', requirement: NITRO,
+    description: 'Laranja de fim de tarde virando rosa e depois roxo, como o céu do Arpoador às seis da tarde.',
+    colors: ['#fb923c', '#f472b6', '#a855f7', '#fb923c'], anim: 'flow', fallback: '#f472b6', glow: 'rgba(244,114,182,0.45)' },
+  { id: 'title-esmeralda', kind: 'title', name: 'Esmeralda Lapidada', collection: 'imperial', rarity: 'épica', requirement: NITRO,
+    description: 'Verde profundo de pedra lapidada, com um reflexo que corre pelas facetas.',
+    colors: ['#065f46', '#10b981', '#a7f3d0', '#059669'], anim: 'shine', fallback: '#10b981', icon: 'sparkle' },
+  { id: 'title-mare-alta', kind: 'title', name: 'Maré Alta', collection: 'oceano', rarity: 'rara', requirement: NITRO,
+    description: 'Turquesa raso indo para o azul fundo e voltando, no ritmo da maré.',
+    colors: ['#2dd4bf', '#0ea5e9', '#1e3a8a', '#2dd4bf'], anim: 'flow', fallback: '#0ea5e9' },
+  { id: 'title-prata-lunar', kind: 'title', name: 'Prata Lunar', collection: 'celestial', rarity: 'rara', requirement: NITRO,
+    description: 'Prata fria de lua cheia com um brilho que atravessa devagar e uma estrelinha na ponta.',
+    colors: ['#94a3b8', '#e2e8f0', '#ffffff', '#cbd5e1'], anim: 'shine', fallback: '#cbd5e1', glow: 'rgba(226,232,240,0.5)', icon: 'sparkle' },
+  { id: 'title-vaporwave', kind: 'title', name: 'Vaporwave', collection: 'cyber', rarity: 'épica', requirement: NITRO,
+    description: 'Rosa chiclete e ciano de fita VHS, com uma falha de sinal de vez em quando.',
+    colors: ['#ff71ce', '#01cdfe', '#b967ff', '#ff71ce'], anim: 'glitch', fallback: '#ff71ce' },
+  { id: 'title-coracao-batendo', kind: 'title', name: 'Coração Batendo', collection: 'princess', rarity: 'rara', requirement: NITRO,
+    description: 'Vermelho-cereja que pulsa devagar, como batimento.',
+    colors: ['#e11d48', '#fb7185', '#e11d48'], anim: 'pulse', fallback: '#e11d48', glow: 'rgba(225,29,72,0.6)' },
+  { id: 'title-ipe-amarelo', kind: 'title', name: 'Ipê Amarelo', collection: 'brasil', rarity: 'rara', requirement: NITRO,
+    description: 'Amarelo de ipê florido em agosto, com pétalas caindo sobre o nome.',
+    colors: ['#facc15', '#fde68a', '#eab308', '#facc15'], anim: 'shine', fallback: '#eab308', icon: 'petal' },
 ];
 
 // ============================================================================
@@ -875,7 +901,7 @@ const INTROS: IntroItem[] = [
 
 
 // ============================================================================
-// ESTILOS DE NOME (12)
+// ESTILOS DE NOME (30)
 // ============================================================================
 
 const FONTS: FontItem[] = [
@@ -934,6 +960,31 @@ const FONTS: FontItem[] = [
   { id: 'font-graffiti', kind: 'font', name: 'Graffiti', collection: 'tipografia', rarity: 'épica', requirement: NITRO,
     description: 'Lata de spray no muro: contorno grosso, a névoa da tinta em volta (o overspray) e aquele preenchimento falhado. Homenagem ao grafite paulistano, um dos mais respeitados do mundo.',
     font: 'spray', effect: 'spray' },
+  // ---- Novos (dez/2026, 2ª leva) ----
+  { id: 'font-editorial', kind: 'font', name: 'Editorial', collection: 'tipografia', rarity: 'rara', requirement: NITRO,
+    description: 'Serifa fina em itálico, de capa de revista. Discreta, elegante e sem efeito nenhum: só a letra bem desenhada.',
+    font: 'editorial' },
+  { id: 'font-geometrica', kind: 'font', name: 'Geométrica', collection: 'tipografia', rarity: 'comum', requirement: NITRO,
+    description: 'Sem serifa larga e redonda, de marca de tecnologia. Limpa, pesada e moderna.',
+    font: 'geo' },
+  { id: 'font-art-deco', kind: 'font', name: 'Art Déco', collection: 'tipografia', rarity: 'lendária', requirement: NITRO,
+    description: 'Letras finas dos anos 20 em latão polido, com o fio duplo dos letreiros de cinema antigo e dos elevadores de prédio do centro.',
+    font: 'deco', effect: 'deco' },
+  { id: 'font-giz', kind: 'font', name: 'Giz de Lousa', collection: 'tipografia', rarity: 'rara', requirement: NITRO,
+    description: 'Escrito com giz no quadro-negro: traço falhado, pó em volta das letras e aquela vontade de apagar com a mão.',
+    font: 'giz', effect: 'chalk' },
+  { id: 'font-chiclete', kind: 'font', name: 'Chiclete', collection: 'tipografia', rarity: 'épica', requirement: NITRO,
+    description: 'Letras infladas como bolha de chiclete, com volume, brilho em cima e sombra gordinha embaixo.',
+    font: 'bolha', effect: 'bubble' },
+  { id: 'font-estencil', kind: 'font', name: 'Estêncil', collection: 'tipografia', rarity: 'rara', requirement: NITRO,
+    description: 'Molde vazado de caixote militar e de pichação com régua: letras cortadas e tinta borrifada por cima.',
+    font: 'estencil', effect: 'stencil' },
+  { id: 'font-vaporwave', kind: 'font', name: 'Vaporwave', collection: 'tipografia', rarity: 'épica', requirement: NITRO,
+    description: 'Rosa e ciano de pôr do sol em VHS, com a sombra deslocada de quem gravou por cima da fita. A estética dos anos 90 que a internet não deixa morrer.',
+    font: 'vapor', effect: 'vapor' },
+  { id: 'font-letreiro', kind: 'font', name: 'Letreiro de Cinema', collection: 'tipografia', rarity: 'épica', requirement: NITRO,
+    description: 'Fachada de cinema de rua com lâmpadas acesas em volta do nome do filme. Estreia hoje: você.',
+    font: 'letreiro', effect: 'marquee' },
 ];
 
 // ============================================================================
@@ -995,6 +1046,12 @@ const THEMES: ThemeItem[] = [
   { id: 'theme-neon-tokyo', kind: 'theme', name: 'Neon Tokyo', collection: 'temas', rarity: 'lendária', requirement: NITRO,
     description: 'Uma viela de Shinjuku depois da meia-noite: letreiros verticais em magenta, ciano e amarelo, chuva fina riscando a tela e o reflexo deles no asfalto molhado. O cyberpunk que já existe de verdade.',
     mode: 'dark', swatch: ['#ff2e88', '#22d3ee', '#0b0820'] },
+  { id: 'theme-vidro', kind: 'theme', name: 'Vidro', collection: 'temas', rarity: 'lendária', requirement: NITRO,
+    description: 'Glassmorphism no espírito dos iPhones: o papel de parede em malha de azul, rosa e âmbar aparece através de painéis de vidro fosco, com desfoque, cor saturada e um fio de luz na borda de cima. Tudo flutua, nada pesa.',
+    mode: 'light', swatch: ['#007aff', '#ff9ec7', '#eaf2ff'] },
+  { id: 'theme-vidro-noite', kind: 'theme', name: 'Vidro Noturno', collection: 'temas', rarity: 'lendária', requirement: NITRO,
+    description: 'O Vidro com a tela no modo escuro: azul, violeta e rosa brilhando por trás de painéis esfumados, como um iPhone à meia-noite. Contraste alto, reflexo sutil e aquela profundidade de camadas empilhadas.',
+    mode: 'dark', swatch: ['#0a84ff', '#bf5af2', '#0b1030'] },
   { id: 'theme-alto-contraste', kind: 'theme', name: 'Alto Contraste', collection: 'temas', rarity: 'comum', requirement: NITRO,
     description: 'Feito para ler sem esforço: preto absoluto, texto branco e destaque amarelo, acima da razão 7:1 do nível AAA das diretrizes de acessibilidade (WCAG). Foco grosso e links sublinhados. Bonito é quem enxerga.',
     mode: 'dark', swatch: ['#ffd60a', '#ffffff', '#000000'] },

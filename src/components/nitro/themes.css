@@ -476,3 +476,90 @@ html[data-nitro-theme] body {
 /* Alto Contraste: foco grosso e sublinhado nos links (WCAG AAA) */
 html[data-nitro-theme="theme-alto-contraste"] :focus-visible { outline: 3px solid #ffd60a !important; outline-offset: 2px; }
 html[data-nitro-theme="theme-alto-contraste"] a:not([class*="button"]):hover { text-decoration: underline; }
+
+/* ==========================================================================
+   Vidro (claro) e Vidro Noturno — glassmorphism no estilo dos iPhones:
+   papel de parede em malha de cor, superfícies translúcidas com desfoque e
+   saturação, borda de luz no topo e sombra macia (o "vidro líquido").
+   ========================================================================== */
+html[data-nitro-theme="theme-vidro"],
+[data-nt-scope="theme-vidro"] {
+  color-scheme: light;
+  --background: rgba(246,248,255,.42);
+  --surface: rgba(255,255,255,.48);
+  --elevated: rgba(255,255,255,.66);
+  --border: rgba(255,255,255,.62);
+  --primary: #0b0b10;
+  --secondary: #3c3c43;
+  --muted: #7c7c86;
+  --accent: #007aff;
+  --accent-hover: #2f91ff;
+  --accent-soft: color-mix(in srgb, #007aff 14%, transparent);
+  --danger: #ff3b30;
+  --nt-glass-hi: rgba(255,255,255,.85);
+  --nt-glass-lo: rgba(255,255,255,.18);
+  --nt-glass-shadow: 0 10px 30px -12px rgba(40,50,90,.28), 0 2px 6px -2px rgba(40,50,90,.12);
+  --nt-bg:
+    radial-gradient(38% 32% at 12% 14%, rgba(90,200,250,.85), transparent 70%),
+    radial-gradient(34% 30% at 86% 10%, rgba(255,158,199,.85), transparent 70%),
+    radial-gradient(40% 34% at 78% 78%, rgba(255,214,107,.75), transparent 70%),
+    radial-gradient(42% 36% at 18% 86%, rgba(167,139,250,.8), transparent 70%),
+    radial-gradient(30% 26% at 50% 48%, rgba(52,199,89,.35), transparent 70%),
+    linear-gradient(160deg,#eaf2ff,#fdf0f6 50%,#fff7e6);
+}
+
+html[data-nitro-theme="theme-vidro-noite"],
+[data-nt-scope="theme-vidro-noite"] {
+  color-scheme: dark;
+  --background: rgba(14,16,28,.42);
+  --surface: rgba(38,42,62,.42);
+  --elevated: rgba(58,62,88,.58);
+  --border: rgba(255,255,255,.14);
+  --primary: #ffffff;
+  --secondary: #d4d6e4;
+  --muted: #8e90a6;
+  --accent: #0a84ff;
+  --accent-hover: #409cff;
+  --accent-soft: color-mix(in srgb, #0a84ff 20%, transparent);
+  --danger: #ff453a;
+  --nt-glass-hi: rgba(255,255,255,.28);
+  --nt-glass-lo: rgba(255,255,255,.04);
+  --nt-glass-shadow: 0 14px 36px -14px rgba(0,0,0,.7), 0 2px 8px -2px rgba(0,0,0,.45);
+  --nt-bg:
+    radial-gradient(40% 34% at 14% 12%, rgba(10,132,255,.75), transparent 70%),
+    radial-gradient(36% 32% at 88% 16%, rgba(191,90,242,.7), transparent 70%),
+    radial-gradient(42% 36% at 80% 84%, rgba(255,55,95,.55), transparent 70%),
+    radial-gradient(40% 34% at 16% 84%, rgba(48,209,88,.4), transparent 70%),
+    linear-gradient(165deg,#0b1030,#140a26 50%,#05060f);
+}
+
+/* superfícies de vidro: desfoque + saturação, brilho na borda de cima */
+html[data-nitro-theme^="theme-vidro"] :is(.bg-surface, .bg-elevated, .bg-background, [class~="bg-surface/95"], [class~="bg-elevated/95"], [class~="bg-surface/60"], [class~="bg-elevated/70"], [class~="bg-background/80"], [class~="bg-background/90"]) {
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  backdrop-filter: blur(28px) saturate(185%);
+}
+html[data-nitro-theme^="theme-vidro"] :is(.bg-surface, .bg-elevated)[class*="rounded"] {
+  box-shadow: inset 0 1px 0 var(--nt-glass-hi), inset 0 -1px 0 var(--nt-glass-lo), var(--nt-glass-shadow);
+}
+html[data-nitro-theme^="theme-vidro"] aside.bg-background,
+html[data-nitro-theme^="theme-vidro"] aside .bg-background {
+  -webkit-backdrop-filter: blur(36px) saturate(200%);
+  backdrop-filter: blur(36px) saturate(200%);
+}
+/* botões de destaque: pílula com reflexo, como os controles do iOS */
+html[data-nitro-theme^="theme-vidro"] .bg-accent {
+  background-image: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,0) 55%) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 6px 16px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+html[data-nitro-theme^="theme-vidro"] ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+html[data-nitro-theme^="theme-vidro"] * { scrollbar-color: color-mix(in srgb, var(--primary) 22%, transparent) transparent; }
+/* a miniatura também ganha o vidro, sobre o próprio papel de parede */
+[data-nt-scope^="theme-vidro"] :is(.bg-surface, .bg-elevated) {
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  backdrop-filter: blur(14px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--nt-glass-hi), var(--nt-glass-shadow);
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-nitro-theme="theme-vidro"] { --surface: rgba(255,255,255,.92); --elevated: rgba(255,255,255,.96); --background: rgba(246,248,255,.9); }
+  html[data-nitro-theme="theme-vidro-noite"] { --surface: rgba(30,32,48,.94); --elevated: rgba(44,47,68,.96); --background: rgba(14,16,28,.92); }
+}

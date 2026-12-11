@@ -102,6 +102,23 @@ function deriveBase(item: Pick<NotebookItem, 'template' | 'content' | 'blocks' |
   return { links: extractLinks(item.content), tags: extractTags(item.content), word_count: countWords(item.content) };
 }
 
+/** Só os campos leves de uma edição pendente (o texto fica para quando a nota abrir). */
+function metaOf(p: Patch | undefined): Partial<NotebookItem> {
+  if (!p) return {};
+  const { content: _c, blocks: _b, data: _d, ...meta } = p;
+  void _c; void _b; void _d;
+  return meta as Partial<NotebookItem>;
+}
+
+/** id local para notas criadas sem rede (o banco aceita o uuid do cliente). */
+function newId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
 export function useNotebook(profileId: string | null) {
   const supabase = useMemo(() => createClient(), []);
   const [items, setItems] = useState<Record<string, NotebookItem>>({});
@@ -110,12 +127,16 @@ export function useNotebook(profileId: string | null) {
   const [saveState, setSaveState] = useState<SaveState>('idle');
   /** alterações guardadas no aparelho esperando a rede */
   const [pendingSync, setPendingSync] = useState(0);
+  /** sem rede e nada guardado neste aparelho ainda (não é "notebook vazio") */
+  const [offlineEmpty, setOfflineEmpty] = useState(false);
 
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const pending = useRef<Map<string, Patch>>(new Map());
   const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const lastRevision = useRef<Map<string, number>>(new Map());
+  /** notas criadas sem rede: o primeiro envio é um insert (upsert), não update */
+  const inserts = useRef<Set<string>>(new Set());
 
   // ------------------------------------------------------------ carga inicial
   const reload = useCallback(async () => {
@@ -132,7 +153,10 @@ export function useNotebook(profileId: string | null) {
       // sem rede: abre com a última lista guardada no aparelho
       const cached = isNetworkError(err) ? await idbGet<NotebookItem[]>('docs', META_KEY(profileId)) : undefined;
       if (!cached) {
-        setError(err.message);
+        if (isNetworkError(err)) {
+          setOfflineEmpty(true);
+          setSaveState('offline');
+        } else setError(err.message);
         setLoading(false);
         return;
       }
@@ -143,18 +167,48 @@ export function useNotebook(profileId: string | null) {
     for (const row of rows) {
       next[row.id] = { ...row, content: '', blocks: null, data: {} as NotebookItemData, _full: false };
     }
+    // o que ainda está só no aparelho vence a lista (renomear, mover, fixar,
+    // lixeira e notas criadas sem rede não "desfazem" ao recarregar)
+    const prefix = `${profileId}:item:`;
+    const outbox = await idbAll<{ patch: Patch; insert?: boolean }>('outbox', prefix);
+    for (const [key, v] of outbox) {
+      const id = key.slice(prefix.length);
+      if (!next[id] && v.insert) {
+        const doc = await idbGet<NotebookItem>('docs', DOC_KEY(profileId, id));
+        if (doc) next[id] = { ...doc, _full: true };
+        inserts.current.add(id);
+      }
+      if (next[id]) next[id] = { ...next[id], ...metaOf(v.patch) };
+    }
+    for (const [id, p] of pending.current) if (next[id]) next[id] = { ...next[id], ...metaOf(p) };
     // mantém o que já estava aberto/carregado
     for (const [id, cur] of Object.entries(itemsRef.current)) {
       if (cur._full && next[id]) next[id] = { ...next[id], content: cur.content, blocks: cur.blocks, data: cur.data, _full: true };
     }
     setItems(next);
     setError(null);
+    setOfflineEmpty(false);
     setLoading(false);
   }, [profileId, supabase]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  // retrato leve da lista no aparelho, sempre atualizado: abrir sem rede mostra
+  // o estado mais recente, não o da última vez que a lista veio do servidor
+  useEffect(() => {
+    if (!profileId || loading) return;
+    const t = setTimeout(() => {
+      const rows = Object.values(itemsRef.current).map((it) => {
+        const { content: _c, blocks: _b, data: _d, _full: _f, ...meta } = it;
+        void _c; void _b; void _d; void _f;
+        return meta;
+      });
+      if (rows.length) void idbPut('docs', META_KEY(profileId), rows);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [items, loading, profileId]);
 
   // reenvia alterações que ficaram só no aparelho (aba fechada / sem rede)
   useEffect(() => {
@@ -170,9 +224,10 @@ export function useNotebook(profileId: string | null) {
       } catch {
         /* ignora */
       }
-      const saved = await idbAll<{ patch: Patch; base: number | null }>('outbox', `${profileId}:item:`);
+      const saved = await idbAll<{ patch: Patch; base: number | null; insert?: boolean }>('outbox', `${profileId}:item:`);
       for (const [key, v] of saved) {
         const id = key.slice(`${profileId}:item:`.length);
+        if (v.insert) inserts.current.add(id);
         pending.current.set(id, { ...v.patch, ...(pending.current.get(id) || {}) });
         if (v.base != null && !baseVersion.current.has(id)) baseVersion.current.set(id, v.base);
         scheduleFlush(id, 300);
@@ -198,7 +253,7 @@ export function useNotebook(profileId: string | null) {
       const ids = id ? [id] : Array.from(pending.current.keys());
       for (const k of ids) {
         const patch = pending.current.get(k);
-        if (patch) void idbPut('outbox', OUT_KEY(profileId, k), { patch, base: baseVersion.current.get(k) ?? null, ts: Date.now() });
+        if (patch) void idbPut('outbox', OUT_KEY(profileId, k), { patch, base: baseVersion.current.get(k) ?? null, ts: Date.now(), insert: inserts.current.has(k) || undefined });
         else void idbDel('outbox', OUT_KEY(profileId, k));
       }
     },
@@ -244,6 +299,48 @@ export function useNotebook(profileId: string | null) {
         Object.assign(row, deriveFields({ ...cur, ...patch } as NotebookItem));
       }
       setSaveState('saving');
+      if (inserts.current.has(id)) {
+        // criada sem rede: sobe a nota inteira de uma vez
+        const full = { ...(cur || {}), ...patch } as NotebookItem;
+        const ins = {
+          id,
+          profile_id: profileId,
+          parent_id: full.parent_id ?? null,
+          kind: full.kind,
+          template: full.template,
+          title: full.title,
+          icon: full.icon ?? null,
+          color: full.color ?? null,
+          content: full.content ?? '',
+          blocks: full.blocks ?? null,
+          data: full.data ?? {},
+          position: full.position ?? 1,
+          pinned: !!full.pinned,
+          is_template: !!full.is_template,
+          archived_at: full.archived_at ?? null,
+          ...deriveFields(full),
+        };
+        const { data: got, error: insErr } = await supabase.from('notebook_items').upsert(ins).select('updated_at, version').maybeSingle();
+        if (insErr) {
+          pending.current.set(id, { ...patch, ...(pending.current.get(id) || {}) });
+          persistLocal(id);
+          const offline = isNetworkError(insErr);
+          setSaveState(offline ? 'offline' : 'error');
+          if (!offline) setError(insErr.message);
+          const tries = (retries.current.get(id) || 0) + 1;
+          retries.current.set(id, tries);
+          timers.current.set(id, setTimeout(() => void flush(id), Math.min(60000, 4000 * 2 ** Math.min(tries, 4))));
+          void refreshPending();
+          return;
+        }
+        inserts.current.delete(id);
+        retries.current.delete(id);
+        if (!pending.current.has(id)) persistLocal(id);
+        if (got) setItems((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], updated_at: got.updated_at, version: got.version } } : prev));
+        setSaveState(pending.current.size ? 'saving' : 'saved');
+        void refreshPending();
+        return;
+      }
       const touchesContent = CONTENT_FIELDS.some((f) => f in patch);
       const base = baseVersion.current.get(id) ?? cur?.version;
       let q = supabase.from('notebook_items').update(row).eq('id', id);
@@ -383,7 +480,8 @@ export function useNotebook(profileId: string | null) {
       if (pending.current.size) {
         persistLocal();
         void flushAll();
-        e.preventDefault();
+        // sem rede tudo já está guardado no aparelho: não pergunta "Sair do site?"
+        if (navigator.onLine) e.preventDefault();
       }
     };
     document.addEventListener('visibilitychange', onHide);
@@ -468,11 +566,38 @@ export function useNotebook(profileId: string | null) {
         position,
       };
       const derived = deriveFields(row as unknown as NotebookItem);
-      const { data, error: err } = await supabase
-        .from('notebook_items')
-        .insert({ ...row, ...derived })
-        .select(NOTEBOOK_FULL_COLUMNS)
-        .single();
+      const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const { data, error: err } = offlineNow
+        ? { data: null, error: { message: 'Failed to fetch (offline)' } }
+        : await supabase
+            .from('notebook_items')
+            .insert({ ...row, ...derived })
+            .select(NOTEBOOK_FULL_COLUMNS)
+            .single();
+      if ((err && isNetworkError(err)) || (offlineNow && !data)) {
+        // sem rede: cria no aparelho e sobe quando a conexão voltar
+        const at = now.toISOString();
+        const local = {
+          ...row,
+          ...derived,
+          id: newId(),
+          pinned: false,
+          is_template: false,
+          published_post_id: null,
+          archived_at: null,
+          created_at: at,
+          updated_at: at,
+          _full: true,
+        } as unknown as NotebookItem;
+        inserts.current.add(local.id);
+        setItems((prev) => ({ ...prev, [local.id]: local }));
+        cacheDoc(local);
+        pending.current.set(local.id, {});
+        persistLocal(local.id);
+        setSaveState('offline');
+        void refreshPending();
+        return local;
+      }
       if (err || !data) {
         setError(err?.message || 'Não foi possível criar.');
         return null;
@@ -481,7 +606,7 @@ export function useNotebook(profileId: string | null) {
       setItems((prev) => ({ ...prev, [item.id]: item }));
       return item;
     },
-    [loadFull, profileId, supabase]
+    [loadFull, profileId, supabase, cacheDoc, persistLocal, refreshPending]
   );
 
   const duplicate = useCallback(
@@ -538,9 +663,12 @@ export function useNotebook(profileId: string | null) {
           void idbDel('docs', DOC_KEY(profileId, k));
         }
       });
-      const { error: err } = await supabase.from('notebook_items').delete().eq('id', id);
+      // criada sem rede e nunca enviada: some só daqui
+      const localOnly = inserts.current.has(id);
+      ids.forEach((k) => inserts.current.delete(k));
+      const { error: err } = localOnly ? { error: null } : await supabase.from('notebook_items').delete().eq('id', id);
       if (err) {
-        setError(err.message);
+        setError(isNetworkError(err) ? 'Sem conexão: apagar de vez precisa de internet. A nota continua na lixeira.' : err.message);
         return false;
       }
       setItems((prev) => {
@@ -617,8 +745,27 @@ export function useNotebook(profileId: string | null) {
     async (q: string) => {
       const term = q.trim().replace(/[%_,()]/g, ' ').slice(0, 80);
       if (term.length < 2 || !profileId) return [] as { id: string; snippet: string }[];
+      const lower = term.toLowerCase();
+      // sem rede: procura nas notas guardadas neste aparelho
+      const searchLocal = async () => {
+        const docs = await idbAll<NotebookItem>('docs', `${profileId}:doc:`);
+        const out: { id: string; snippet: string }[] = [];
+        for (const [, d] of docs) {
+          const live = itemsRef.current[d.id];
+          if (!live || live.archived_at) continue;
+          const src = live._full ? live : d;
+          const text = `${src.title}\n${src.content || htmlToText(String(src.data?.html || src.data?.synopsis || ''))}`;
+          const at = text.toLowerCase().indexOf(lower);
+          if (at < 0) continue;
+          out.push({ id: d.id, snippet: text.slice(Math.max(0, at - 50), at + 90).replace(/\s+/g, ' ') });
+          if (out.length >= 60) break;
+        }
+        return out;
+      };
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return searchLocal();
       // busca em português (radicais: "castelos" acha "castelo"), com trecho destacado
       const { data: ranked, error: rpcErr } = await supabase.rpc('notebook_search', { p_q: term, p_limit: 60 });
+      if (rpcErr && isNetworkError(rpcErr)) return searchLocal();
       if (!rpcErr && Array.isArray(ranked) && ranked.length) {
         return (ranked as { kind: string; id: string; snippet: string }[])
           .filter((r) => r.kind === 'item' && itemsRef.current[r.id])
@@ -631,7 +778,6 @@ export function useNotebook(profileId: string | null) {
         .is('archived_at', null)
         .or(`title.ilike.%${term}%,content.ilike.%${term}%,data->>html.ilike.%${term}%,data->>synopsis.ilike.%${term}%`)
         .limit(60);
-      const lower = term.toLowerCase();
       return (data || []).map((r: any) => {
         const text: string = r.content || htmlToText(String(r.data?.html || r.data?.synopsis || ''));
         const at = text.toLowerCase().indexOf(lower);
@@ -655,6 +801,7 @@ export function useNotebook(profileId: string | null) {
     () => ({
       items,
       loading,
+      offlineEmpty,
       error,
       setError,
       saveState,
@@ -677,7 +824,7 @@ export function useNotebook(profileId: string | null) {
       registerAsset,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, loading, error, setError, saveState, pendingSync, reload, loadFull, update, flushAll, create, duplicate, trash, restore, destroy, move, listRevisions, saveRevisionNow, renameRevision, deleteRevision, searchContent, registerAsset]
+    [items, loading, offlineEmpty, error, setError, saveState, pendingSync, reload, loadFull, update, flushAll, create, duplicate, trash, restore, destroy, move, listRevisions, saveRevisionNow, renameRevision, deleteRevision, searchContent, registerAsset]
   );
 }
 

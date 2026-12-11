@@ -743,7 +743,16 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
       const cur = api.items[id];
       if (!cur) return;
       const old = cur.title;
-      const nextTitle = title.slice(0, 200).trim() || 'Sem título';
+      const wanted = title.slice(0, 200).trim() || 'Sem título';
+      // irmãos com o mesmo nome confundem os [[links]]: vira "Título 2", "Título 3"…
+      const taken = new Set(
+        Object.values(api.items)
+          .filter((i) => i.id !== id && !i.archived_at && i.parent_id === cur.parent_id)
+          .map((i) => i.title.toLowerCase())
+      );
+      let nextTitle = wanted;
+      for (let n = 2; taken.has(nextTitle.toLowerCase()); n++) nextTitle = `${wanted} ${n}`;
+      if (nextTitle !== wanted) notify(`Já existe "${wanted}" aqui. A nota ficou como "${nextTitle}".`);
       api.update(id, { title: nextTitle });
       if (old.toLowerCase() === nextTitle.toLowerCase()) return;
       const refs = Object.values(api.items).filter(
@@ -769,6 +778,13 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
         return;
       }
       const mod = e.ctrlKey || e.metaKey;
+      // Ctrl+N e Ctrl+W são do navegador (nova janela, fechar aba): Alt+N e Alt+W fazem o mesmo aqui
+      if (e.altKey && !mod && !e.shiftKey && (e.code === 'KeyN' || e.code === 'KeyW')) {
+        e.preventDefault();
+        if (e.code === 'KeyN') void newInContext();
+        else if (activeId && view === 'note') closeTab(activeId);
+        return;
+      }
       if (!mod) return;
       const k = e.key.toLowerCase();
       if (e.code === 'Backslash' && e.shiftKey) {
@@ -830,6 +846,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
       }
       // montado no SERVIDOR: segredos do autor, verbetes não públicos e pendências saem lá
       let pub: { publicationId: string; title: string; html: string; entries: Record<string, NotebookEntry> } | null = null;
+      if (navigator.onLine === false) return void notify('Sem conexão: publicar precisa de internet. Sua nota está salva neste aparelho.');
       try {
         const r = await fetch('/api/notebook/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemId: full.id, mode: 'prepare' }) });
         const d = await r.json().catch(() => ({}));
@@ -1128,7 +1145,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   const ic = (C: React.ElementType) => <C />;
   const noteOpen = shown === 'note' && !!active;
   const commands: PaletteCommand[] = [
-    { id: 'new', group: 'Criar', label: 'Nova nota', icon: ic(FilePlus2), shortcut: 'Ctrl+N', run: () => void newInContext() },
+    { id: 'new', group: 'Criar', label: 'Nova nota', icon: ic(FilePlus2), shortcut: 'Alt+N', run: () => void newInContext() },
     { id: 'project', group: 'Criar', label: 'Novo projeto', icon: ic(FolderPlus), run: () => setProjectDialog(true) },
     { id: 'template', group: 'Criar', label: 'Novo a partir de modelo', icon: ic(LayoutTemplate), run: () => setPicker({ parentId: null }) },
     { id: 'sheet', group: 'Criar', label: 'Nova planilha', icon: <Glyph name="sheet" />, keywords: 'tabela excel sheets calculo formula', run: () => void newInContext('sheet') },
@@ -1529,7 +1546,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
               )}
               <button
                 type="button"
-                title="Nova nota (Ctrl+N)"
+                title="Nova nota (Alt+N)"
                 aria-label="Nova nota"
                 onClick={() => void newInContext()}
                 className="nb-tabs-new self-center ml-1 p-1.5 rounded-md text-[var(--nb-ink-3)] hover:text-[var(--nb-ink)] hover:bg-[var(--nb-pane-2)]"
@@ -1562,7 +1579,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
           {api.error && (
             <div className="flex items-center gap-2 px-4 py-2 text-[12px] bg-red-500/10 text-red-300 border-b border-red-500/30">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              <span className="flex-1 truncate">Não foi possível salvar agora — suas alterações estão guardadas neste aparelho e serão reenviadas. ({api.error})</span>
+              <span className="flex-1 truncate">{api.error.startsWith('Sem conexão') ? api.error : `Não foi possível concluir: ${api.error}`}</span>
               <button type="button" onClick={() => api.setError(null)} aria-label="Dispensar">
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -2202,14 +2219,28 @@ function MindmapStudio({
 function TitleInput({ item, onRename }: { item: NotebookItem; onRename: (t: string) => void }) {
   const [v, setV] = useState(item.title);
   useEffect(() => setV(item.title), [item.title]);
+  // Esc cancela: o blur que vem logo depois não pode renomear com o texto velho do estado
+  const cancelled = useRef(false);
   return (
     <input
       value={v}
       onChange={(e) => setV(e.target.value.slice(0, 200))}
-      onBlur={() => v.trim() && v !== item.title && onRename(v.trim())}
+      onBlur={() => {
+        if (cancelled.current) {
+          cancelled.current = false;
+          return;
+        }
+        const t = v.trim();
+        // título apagado volta para o nome atual
+        if (!t) return setV(item.title);
+        if (t !== item.title) onRename(t);
+        if (t !== v) setV(t);
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
         if (e.key === 'Escape') {
+          e.stopPropagation();
+          cancelled.current = true;
           setV(item.title);
           (e.target as HTMLInputElement).blur();
         }
@@ -2415,10 +2446,11 @@ function HomeView({
           <div className="grid sm:grid-cols-2 gap-x-8 gap-y-2 text-[13px] text-[var(--nb-ink-2)]">
             {[
               ['Ctrl O', 'abrir rápido / criar'],
-              ['Ctrl N', 'nova nota'],
+              ['Alt N', 'nova nota'],
+              ['Alt W', 'fechar aba'],
               ['Ctrl Shift F', 'buscar no texto'],
-              ['Ctrl G', 'grafo'],
-              ['Ctrl E', 'ler / editar markdown'],
+              ['Ctrl G', 'grafo (no canvas: agrupar)'],
+              ['Ctrl E', 'leitura no Markdown · código no Visual'],
               ['Ctrl \\', 'mostrar arquivos'],
               ['[[', 'link para outra nota'],
               ['Ctrl Enter', 'marcar tarefa'],

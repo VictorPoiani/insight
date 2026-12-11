@@ -18,6 +18,10 @@ export function ProofReader({ itemId, onClose }: { itemId: string; onClose: () =
 
   useEffect(() => {
     let alive = true;
+    if (navigator.onLine === false) {
+      setError('Sem conexão: a prova final é montada no servidor. Conecte-se e abra de novo.');
+      return;
+    }
     void fetch('/api/notebook/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemId, mode: 'preview' }) })
       .then(async (r) => {
         const d = await r.json().catch(() => ({}));

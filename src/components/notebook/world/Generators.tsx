@@ -123,6 +123,7 @@ export function Generators({ project, entries }: { project: NotebookItem; entrie
   return (
     <div className="nb-gen">
       <aside className="nb-gen-rail" aria-label="Geradores">
+        <div className="nb-gen-rail-in">
         <ul role="radiogroup" aria-label="O que gerar">
           {KINDS.map((x) => (
             <li key={x.id} role="none">
@@ -168,6 +169,7 @@ export function Generators({ project, entries }: { project: NotebookItem; entrie
             <Sparkles className="w-3.5 h-3.5" /> {busy ? 'Gerando…' : 'Gerar com IA'}
           </button>
           <p>A IA lê a premissa e os nomes que já existem no mundo. Até 25 por dia; os dados sem IA são ilimitados.</p>
+        </div>
         </div>
       </aside>
 

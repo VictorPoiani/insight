@@ -1,5 +1,6 @@
 'use client';
 
+import { useEscape } from '@/lib/ui/useEscape';
 import { useState } from 'react';
 import { CheckCircle2, Download, Loader2, X, XCircle } from 'lucide-react';
 import type { NotebookItem } from '@/lib/notebook/types';
@@ -7,6 +8,7 @@ import type { NotebookApi } from '@/lib/notebook/useNotebook';
 import { exportFormats, exportItem, type ExportFormat, type ImportResult } from '@/lib/notebook/interop';
 
 function Shell({ title, kicker, onClose, children }: { title: string; kicker: string; onClose: () => void; children: React.ReactNode }) {
+  useEscape(onClose);
   return (
     <div className="fixed inset-0 z-[75] grid place-items-center p-4 bg-black/55 backdrop-blur-sm" onMouseDown={onClose}>
       <div role="dialog" aria-label={title} onMouseDown={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl border border-[var(--nb-line)] bg-[var(--nb-pane)] shadow-2xl nb-cs-in">

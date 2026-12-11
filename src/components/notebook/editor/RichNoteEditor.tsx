@@ -520,6 +520,25 @@ export function RichNoteEditor({ item, titles, titleExists, onChange, onOpenLink
     },
     [flush]
   );
+  // fechar/recarregar a aba ou trocar de app: entrega já o que ainda está no
+  // intervalo de 350 ms. Em captura, para rodar antes do "salva antes de sair"
+  // do useNotebook (que só enxerga o que já foi entregue).
+  useEffect(() => {
+    const now = () => {
+      if (saveTimer.current) flush();
+    };
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') now();
+    };
+    window.addEventListener('beforeunload', now, true);
+    window.addEventListener('pagehide', now, true);
+    document.addEventListener('visibilitychange', onHide, true);
+    return () => {
+      window.removeEventListener('beforeunload', now, true);
+      window.removeEventListener('pagehide', now, true);
+      document.removeEventListener('visibilitychange', onHide, true);
+    };
+  }, [flush]);
 
   // títulos mudaram: recalcula ligações tracejadas
   useEffect(() => {

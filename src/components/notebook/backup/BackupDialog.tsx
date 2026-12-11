@@ -1,5 +1,6 @@
 'use client';
 
+import { useEscape } from '@/lib/ui/useEscape';
 /**
  * Backup portátil em um clique: o Notebook inteiro ou um projeto, com os
  * textos em Markdown, os dados em JSON e (opcional) as mídias originais.
@@ -18,6 +19,7 @@ export function BackupDialog({ api, entries, projectId, onClose }: { api: Notebo
   const [scope, setScope] = useState<string>(projectId || 'tudo');
   const [media, setMedia] = useState(true);
   const [progress, setProgress] = useState<[number, number] | null>(null);
+  useEscape(onClose, !progress);
   const [done, setDone] = useState<{ files: number; media: number; failed: string[] } | null>(null);
 
   const run = async () => {

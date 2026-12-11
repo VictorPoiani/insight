@@ -264,7 +264,7 @@ function fieldItems(el: HTMLInputElement | HTMLTextAreaElement, a: GlobalMenuAct
 
 function generalItems(a: GlobalMenuActions): MenuEntry[] {
   return [
-    { label: 'Nova nota', icon: ic(FilePlus2), shortcut: 'Ctrl+N', run: a.newNote },
+    { label: 'Nova nota', icon: ic(FilePlus2), shortcut: 'Alt+N', run: a.newNote },
     { label: 'Novo projeto', icon: ic(FolderPlus), run: a.newProject },
     { label: 'Novo a partir de modelo', icon: ic(LayoutTemplate), run: a.picker },
     { label: 'Importar arquivos', icon: ic(Upload), run: a.importFiles },
@@ -290,7 +290,7 @@ function generalItems(a: GlobalMenuActions): MenuEntry[] {
 
 function tabItems(id: string, a: GlobalMenuActions): MenuEntry[] {
   return [
-    { label: 'Fechar', icon: ic(X), shortcut: 'Ctrl+W', run: () => a.tab.close(id) },
+    { label: 'Fechar', icon: ic(X), shortcut: 'Alt+W', run: () => a.tab.close(id) },
     { label: 'Fechar as outras', icon: ic(X), run: () => a.tab.closeOthers(id) },
     { label: 'Fechar todas', icon: ic(X), run: a.tab.closeAll },
     'sep',

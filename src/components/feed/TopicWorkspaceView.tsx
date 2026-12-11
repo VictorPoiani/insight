@@ -62,6 +62,7 @@ import {
   Feather,
 } from 'lucide-react';
 import { NOTEBOOK_NAME } from '@/lib/notebook/copy';
+import { isNetworkError } from '@/lib/notebook/localStore';
 
 interface TopicWorkspaceViewProps {
   topicId: string;
@@ -115,7 +116,18 @@ export function TopicWorkspaceView({
 }: TopicWorkspaceViewProps) {
   const studioMap = studio && templateType === 'mindmap';
   const [data, setData] = useState<TopicWorkspaceData>(initialData || {});
-  const [savingStatus, setSavingStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [savingStatus, setSavingStatus] = useState<'idle' | 'saving' | 'saved' | 'offline' | 'error'>('idle');
+  // sem rede: guarda a última versão e salva sozinho quando a conexão voltar
+  const unsaved = useRef<TopicWorkspaceData | null>(null);
+  useEffect(() => {
+    const onOnline = () => {
+      const pendingData = unsaved.current;
+      if (pendingData) void persistWorkspace(pendingData);
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Controlos Globais de Página Inteira e Modo Foco
   const [isFullScreen, setIsFullScreen] = useState<boolean>(false);
@@ -157,6 +169,11 @@ export function TopicWorkspaceView({
     onWorkspaceUpdated?.(nextData);
     if (!isAdmin) return;
 
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      unsaved.current = nextData;
+      setSavingStatus('offline');
+      return;
+    }
     setSavingStatus('saving');
 
     if (persistOverride) {
@@ -190,12 +207,18 @@ export function TopicWorkspaceView({
       .eq('id', topicId);
 
     if (error) {
-      await supabase
+      const retry = await supabase
         .from('custom_topics')
         .update({ description_blocks: updatedBlocks })
         .eq('id', topicId);
+      if (retry.error) {
+        unsaved.current = nextData;
+        setSavingStatus(isNetworkError(retry.error) ? 'offline' : 'error');
+        return;
+      }
     }
 
+    unsaved.current = null;
     setSavingStatus('saved');
     setTimeout(() => setSavingStatus('idle'), 1800);
     // texto novo no tópico passa pela moderação (pós-moderação: continua no ar)
@@ -282,7 +305,7 @@ export function TopicWorkspaceView({
         width: 320,
       },
       media: {
-        label: 'Referência Visual / R2',
+        label: 'Referência visual',
         note: 'Anexe diagramas, imagens ou vídeos.',
         width: 280,
       },
@@ -406,7 +429,7 @@ export function TopicWorkspaceView({
         }
       }
     } catch (err: any) {
-      notify(err?.message || 'Erro ao enviar mídia para Cloudflare R2');
+      notify(err?.message || 'Não foi possível enviar a mídia');
     } finally {
       setUploadingNodeMediaId(null);
     }
@@ -507,7 +530,7 @@ export function TopicWorkspaceView({
             {templateType === 'goals' && 'Sistema de Metas & OKRs'}
             {templateType === 'habits' && 'Matriz de Hábitos & Consistência'}
             {templateType === 'tasks' && 'Gestão de Tarefas & Execução'}
-            {templateType === 'roadmap' && 'Roadmap de Arquitetura & Entregas'}
+            {templateType === 'roadmap' && 'Roadmap & Entregas'}
             {templateType === 'mindmap' && 'Estúdio 2D · Arquitetura & Brainstorm'}
             {templateType === 'diet' && 'Plano Nutricional & Macronutrientes'}
             {templateType === 'writing' && `Poemas & Livros · ${NOTEBOOK_NAME}`}
@@ -520,10 +543,14 @@ export function TopicWorkspaceView({
           {isAdmin && (
             <span className="text-[10px] font-mono text-muted mr-1">
               {savingStatus === 'saving'
-                ? 'A guardar no Supabase...'
+                ? 'Salvando...'
                 : savingStatus === 'saved'
-                ? 'Sincronizado'
-                : 'Supabase + R2'}
+                ? 'Salvo'
+                : savingStatus === 'offline'
+                ? 'Sem conexão · salva quando voltar'
+                : savingStatus === 'error'
+                ? 'Não foi possível salvar'
+                : ''}
             </span>
           )}
 
@@ -638,7 +665,7 @@ export function TopicWorkspaceView({
                   className="px-2.5 py-1.5 rounded-lg bg-surface border border-border hover:border-accent text-primary font-medium flex items-center gap-1.5 transition-colors"
                 >
                   <ImagePlus className="w-3.5 h-3.5 text-[#a855f7]" />
-                  <span>Mídia R2</span>
+                  <span>Mídia</span>
                 </button>
 
                 <button
@@ -1000,7 +1027,7 @@ export function TopicWorkspaceView({
                     code: `CÓDIGO · ${node.codeLang || 'TS'}`,
                     checklist: `CHECKLIST · ${codeTag}`,
                     note: `DOC · ${codeTag}`,
-                    media: `MÍDIA R2 · ${codeTag}`,
+                    media: `MÍDIA · ${codeTag}`,
                     zone: 'ZONA',
                   };
 
@@ -1072,7 +1099,7 @@ export function TopicWorkspaceView({
                         {isAdmin && (
                           <div className="flex items-center gap-1">
                             <label
-                              title="Anexar mídia da Cloudflare R2"
+                              title="Anexar imagem ou vídeo"
                               className="p-0.5 text-zinc-400 hover:text-accent cursor-pointer"
                             >
                               <ImagePlus className="w-3 h-3" />
@@ -1336,7 +1363,7 @@ export function TopicWorkspaceView({
                             <ImagePlus className="w-4 h-4 text-accent mb-1" />
                             <span className="text-[10px] text-zinc-400">
                               {uploadingNodeMediaId === node.id
-                                ? 'A carregar para R2...'
+                                ? 'Enviando...'
                                 : 'Selecionar imagem ou vídeo'}
                             </span>
                             <input
@@ -1454,8 +1481,8 @@ export function TopicWorkspaceView({
                     {
                       id: `step-${Date.now()}`,
                       phase: `Fase 0${curr.length + 1}`,
-                      title: 'Novo marco de arquitetura',
-                      description: 'Especificar requisitos e entregáveis...',
+                      title: 'Novo marco',
+                      description: 'Descreva o que será entregue...',
                       status: 'planned',
                       dateLabel: new Date().toISOString().slice(0, 10),
                       checklist: [],
@@ -1476,7 +1503,7 @@ export function TopicWorkspaceView({
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 flex-1">
               {(
                 [
-                  { key: 'planned', title: 'Planeado', dot: '#71717a' },
+                  { key: 'planned', title: 'Planejado', dot: '#71717a' },
                   { key: 'in_progress', title: 'Em andamento', dot: '#38bdf8' },
                   { key: 'completed', title: 'Concluído', dot: '#10b981' },
                 ] as const
@@ -1524,7 +1551,7 @@ export function TopicWorkspaceView({
                                 );
                                 persistWorkspace({ ...data, roadmapSteps: next });
                               }}
-                              className="w-28 bg-transparent font-mono text-[10px] font-bold uppercase text-accent focus:outline-none"
+                              className="min-w-0 flex-1 bg-transparent font-mono text-[10px] font-bold uppercase text-accent focus:outline-none"
                             />
                             <input
                               type="text"
@@ -1539,7 +1566,7 @@ export function TopicWorkspaceView({
                                 );
                                 persistWorkspace({ ...data, roadmapSteps: next });
                               }}
-                              className="w-24 text-right bg-transparent font-mono text-[10px] text-muted focus:outline-none"
+                              className="min-w-0 w-[5.5rem] shrink text-right bg-transparent font-mono text-[10px] text-muted focus:outline-none"
                             />
                           </div>
 
@@ -1689,7 +1716,7 @@ export function TopicWorkspaceView({
 
                                 <label className="text-accent hover:underline cursor-pointer flex items-center gap-1 font-medium">
                                   <ImagePlus className="w-3 h-3" />
-                                  <span>R2</span>
+                                  <span>Mídia</span>
                                   <input
                                     type="file"
                                     accept="image/*,video/mp4,video/webm"

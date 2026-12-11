@@ -61,6 +61,7 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState<{ id: string | null; x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // o menu vive fora da barra lateral: fecha com clique em qualquer lugar fora dele, Esc ou rolagem
   useEffect(() => {
     if (!menu) return;
@@ -203,15 +204,25 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
           onDragOver={(e) => onDragOver(e, item)}
           onDragLeave={() => setDrop((d) => (d?.id === item.id ? null : d))}
           onDrop={(e) => onDrop(e, item)}
-          onClick={() => {
-            if (isFolder && item.template === 'folder' && item.parent_id) setOpen((o) => ({ ...o, [item.id]: !isOpen }));
-            else {
-              onOpen(item.id);
-              if (isFolder) setOpen((o) => ({ ...o, [item.id]: true }));
-              onClose?.();
-            }
+          onClick={(e) => {
+            // duplo clique renomeia: o clique simples espera um instante para não abrir a nota junto
+            if (e.detail > 1) return;
+            if (clickTimer.current) clearTimeout(clickTimer.current);
+            clickTimer.current = setTimeout(() => {
+              clickTimer.current = null;
+              if (isFolder && item.template === 'folder' && item.parent_id) setOpen((o) => ({ ...o, [item.id]: !isOpen }));
+              else {
+                onOpen(item.id);
+                if (isFolder) setOpen((o) => ({ ...o, [item.id]: true }));
+                onClose?.();
+              }
+            }, 220);
           }}
-          onDoubleClick={() => setRenaming(item.id)}
+          onDoubleClick={() => {
+            if (clickTimer.current) clearTimeout(clickTimer.current);
+            clickTimer.current = null;
+            setRenaming(item.id);
+          }}
           onContextMenu={(e) => {
             e.preventDefault();
             setMenu({ id: item.id, x: e.clientX, y: e.clientY });
@@ -381,7 +392,15 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
               </div>
             )}
             {(children.get(null) || []).map((i) => renderRow(i, 0))}
-            {!live.length && !api.loading && (
+            {!live.length && !api.loading && api.offlineEmpty && (
+              <div className="px-4 py-8 text-center space-y-2">
+                <p className="text-xs font-semibold text-[var(--nb-ink-2)]">Sem conexão</p>
+                <p className="text-xs text-[var(--nb-ink-3)]">
+                  Suas notas não sumiram: elas estão na nuvem, mas este aparelho ainda não guardou uma cópia. Conecte-se uma vez e o Sonnet passa a abrir sem internet.
+                </p>
+              </div>
+            )}
+            {!live.length && !api.loading && !api.offlineEmpty && (
               <div className="px-4 py-8 text-center space-y-3">
                 <p className="text-xs text-[var(--nb-ink-3)]">Seu notebook está vazio.</p>
                 <button

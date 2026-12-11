@@ -72,6 +72,20 @@ export function CodexArticle({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [entry.id]
   );
+  // fechar a aba no meio da espera também grava
+  useEffect(() => {
+    const now = () => {
+      if (!timer.current || !Object.keys(pending.current).length) return;
+      window.clearTimeout(timer.current);
+      timer.current = null;
+      const p = pending.current;
+      pending.current = {};
+      void w.entriesApi.update(entry.id, p);
+    };
+    window.addEventListener('pagehide', now);
+    return () => window.removeEventListener('pagehide', now);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entry.id]);
 
   const live = w.api.items[item.id] || item;
   const saveCodex = (next: CodexData, debounce = 500) => w.api.update(item.id, { data: { ...live.data, codex: next } }, { debounce });

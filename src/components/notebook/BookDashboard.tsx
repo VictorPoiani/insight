@@ -23,6 +23,7 @@ import {
   Send,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { idbGet, idbPut } from '@/lib/notebook/localStore';
 import { uploadMediaToInsight } from '@/lib/mediaCompressor';
 import { getUserUploadLimitBytes } from '@/lib/contributorLevels';
 import { htmlToText } from '@/lib/notebook/markdown';
@@ -106,16 +107,36 @@ export function BookDashboard({ book, api, onOpen, onNew, onExport, role, level 
   useEffect(() => {
     if (!chapters.length) return;
     let alive = true;
-    supabase
-      .from('notebook_items')
-      .select('id, status:data->>status, synopsis:data->>synopsis, pov:data->>pov')
-      .in('id', chapters.map((c) => c.id))
-      .then(({ data: rows }) => {
-        if (!alive || !rows) return;
-        const m: Record<string, ChapterMeta> = {};
-        rows.forEach((r: any) => (m[r.id] = { status: (r.status as ChapterStatus) || 'rascunho', synopsis: r.synopsis || '', pov: r.pov || null }));
-        setMetaMap((prev) => ({ ...m, ...Object.fromEntries(Object.entries(prev).filter(([id]) => touched.current.has(id))) }));
-      });
+    const apply = (m: Record<string, ChapterMeta>) =>
+      setMetaMap((prev) => ({ ...m, ...Object.fromEntries(Object.entries(prev).filter(([id]) => touched.current.has(id))) }));
+    const profileId = chapters[0]?.profile_id;
+    const cacheKey = `${profileId}:chmeta:${chapterKey}`;
+    // sem rede: a última leitura guardada + as cópias dos capítulos já abertos neste aparelho
+    const fromDevice = async () => {
+      const m: Record<string, ChapterMeta> = { ...((await idbGet<Record<string, ChapterMeta>>('docs', cacheKey)) || {}) };
+      await Promise.all(
+        chapters.map(async (c) => {
+          const doc = await idbGet<NotebookItem>('docs', `${profileId}:doc:${c.id}`);
+          const d = doc?.data as Record<string, unknown> | undefined;
+          if (d) m[c.id] = { status: (d.status as ChapterStatus) || 'rascunho', synopsis: String(d.synopsis || ''), pov: (d.pov as string) || null };
+        })
+      );
+      if (alive) apply(m);
+    };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) void fromDevice();
+    else
+      supabase
+        .from('notebook_items')
+        .select('id, status:data->>status, synopsis:data->>synopsis, pov:data->>pov')
+        .in('id', chapters.map((c) => c.id))
+        .then(({ data: rows, error }) => {
+          if (!alive) return;
+          if (error || !rows) return void fromDevice();
+          const m: Record<string, ChapterMeta> = {};
+          rows.forEach((r: any) => (m[r.id] = { status: (r.status as ChapterStatus) || 'rascunho', synopsis: r.synopsis || '', pov: r.pov || null }));
+          void idbPut('docs', cacheKey, m);
+          apply(m);
+        });
     return () => {
       alive = false;
     };

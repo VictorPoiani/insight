@@ -10,7 +10,7 @@ import { notify } from '@/lib/ui/feedback';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { enqueueWrite, isNetworkError } from '@/lib/notebook/localStore';
+import { enqueueWrite, idbGet, isNetworkError } from '@/lib/notebook/localStore';
 
 export const QUICK_CAPTURE_EVENT = 'insight-quick-capture';
 export const QUICK_CAPTURED_EVENT = 'insight-quick-captured';
@@ -96,6 +96,21 @@ export function QuickCapture() {
     const { title, content } = captureToNote(text);
     const id = crypto.randomUUID();
     let cache = readCache();
+    // nunca capturou com rede: usa o acesso guardado pelo Sonnet e procura a
+    // Caixa de entrada na lista guardada no aparelho
+    if (!cache?.profileId && !navigator.onLine) {
+      try {
+        const v = JSON.parse(localStorage.getItem('insight-nb-viewer') || 'null') as { id?: string } | null;
+        if (v?.id) {
+          const meta = (await idbGet<{ id: string; template: string; archived_at: string | null }[]>('docs', `${v.id}:meta`)) || [];
+          const inbox = meta.find((m) => m.template === 'inbox' && !m.archived_at)?.id ?? null;
+          cache = { profileId: v.id, inboxId: inbox };
+          writeCache(cache);
+        }
+      } catch {
+        /* sem acesso guardado: segue o caminho normal (e falha com aviso) */
+      }
+    }
     try {
       // perfil e acesso (guardados para funcionar sem rede da próxima vez)
       if (!cache?.profileId || navigator.onLine) {

@@ -3553,7 +3553,8 @@ a.nb-cv-credit:hover { color: var(--nb-ink-2); text-decoration: underline; text-
 @media (min-width: 901px) {
   .nb-gen { gap: 0; }
   .nb-gen-rail { position: static; padding-right: 32px; border-right: 1px solid var(--w-line); align-self: stretch; }
-  .nb-gen-rail > * { position: sticky; top: 12px; }
+  /* o bloco inteiro gruda (filho a filho, cada um ia para o mesmo topo e se empilhava) */
+  .nb-gen-rail > .nb-gen-rail-in { position: sticky; top: 12px; }
   .nb-gen > :not(.nb-gen-rail) { padding-left: 40px; }
 }
 @media (min-width: 961px) {

@@ -98,7 +98,9 @@ function Feature({
   stat,
   demo,
   flip,
+  tone = 'violet',
 }: {
+  tone?: 'violet' | 'pink' | 'cyan' | 'amber' | 'green';
   eyebrow: string;
   title: string;
   text: string;
@@ -107,7 +109,7 @@ function Feature({
   flip?: boolean;
 }) {
   return (
-    <Reveal className={`na-feature ${flip ? 'na-feature--flip' : ''}`}>
+    <Reveal className={`na-feature na-tone-${tone} ${flip ? 'na-feature--flip' : ''}`}>
       <div className="na-feature-copy">
         <p className="na-kicker">{eyebrow}</p>
         <h3 className="na-h3">{title}</h3>
@@ -270,7 +272,7 @@ export default function NitroCheckoutPage() {
           <h1 className="na-h1">
             Seu perfil,
             <br />
-            do seu jeito.
+            <span className="na-grad">do seu jeito.</span>
           </h1>
           <p className="na-lead">
             Molduras animadas, aberturas de perfil, temas para o app inteiro e estilos de nome. Por R$ {PRICE} por
@@ -341,6 +343,7 @@ export default function NitroCheckoutPage() {
         {/* RECURSOS */}
         <section className="na-section">
           <Feature
+            tone="violet"
             eyebrow="Molduras"
             title="Molduras que se mexem"
             stat={`${FRAMES.length} molduras, de fogo e aurora a bichinhos modelados em 3D`}
@@ -362,6 +365,7 @@ export default function NitroCheckoutPage() {
           />
 
           <Feature
+            tone="pink"
             flip
             eyebrow="Aberturas"
             title="Uma entrada para quem visita"
@@ -379,6 +383,7 @@ export default function NitroCheckoutPage() {
           />
 
           <Feature
+            tone="cyan"
             eyebrow="Temas de app"
             title="O Insight inteiro na sua cor"
             stat={`${THEMES.length} temas, incluindo Vidro e Vidro Noturno`}
@@ -399,6 +404,7 @@ export default function NitroCheckoutPage() {
           />
 
           <Feature
+            tone="amber"
             flip
             eyebrow="Nome e título"
             title="Seu nome com personalidade"
@@ -427,6 +433,7 @@ export default function NitroCheckoutPage() {
           />
 
           <Feature
+            tone="green"
             eyebrow="Tags"
             title="Tags que contam quem você é"
             stat={`${TAGS.length} tags com ícone desenhado`}

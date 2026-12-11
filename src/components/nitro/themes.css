@@ -486,7 +486,7 @@ html[data-nitro-theme="theme-vidro"],
 [data-nt-scope="theme-vidro"] {
   color-scheme: light;
   --background: rgba(246,248,255,.42);
-  --surface: rgba(255,255,255,.48);
+  --surface: rgba(255,255,255,.58);
   --elevated: rgba(255,255,255,.66);
   --border: rgba(255,255,255,.62);
   --primary: #0b0b10;
@@ -512,7 +512,7 @@ html[data-nitro-theme="theme-vidro-noite"],
 [data-nt-scope="theme-vidro-noite"] {
   color-scheme: dark;
   --background: rgba(14,16,28,.42);
-  --surface: rgba(38,42,62,.42);
+  --surface: rgba(38,42,62,.5);
   --elevated: rgba(58,62,88,.58);
   --border: rgba(255,255,255,.14);
   --primary: #ffffff;
@@ -533,18 +533,17 @@ html[data-nitro-theme="theme-vidro-noite"],
     linear-gradient(165deg,#0b1030,#140a26 50%,#05060f);
 }
 
-/* superfícies de vidro: desfoque + saturação, brilho na borda de cima */
-html[data-nitro-theme^="theme-vidro"] :is(.bg-surface, .bg-elevated, .bg-background, [class~="bg-surface/95"], [class~="bg-elevated/95"], [class~="bg-surface/60"], [class~="bg-elevated/70"], [class~="bg-background/80"], [class~="bg-background/90"]) {
-  -webkit-backdrop-filter: blur(28px) saturate(185%);
-  backdrop-filter: blur(28px) saturate(185%);
+/* superfícies de vidro. Leveza: o papel de parede é um degradê suave, então
+   desfocar o que fica atrás de um card quase não muda nada na tela, mas cada
+   backdrop-filter vira uma camada de GPU (num feed com 30 posts, 30 camadas).
+   O desfoque fica só no que é fixo/grudado e tem conteúdo rolando por trás:
+   barra lateral, cabeçalhos, modais e menus. Os cards ganham o brilho da borda. */
+html[data-nitro-theme^="theme-vidro"] :is(.sticky, .fixed, aside, [role="dialog"], [role="menu"], [role="listbox"]):is(.bg-surface, .bg-elevated, .bg-background, [class~="bg-surface/95"], [class~="bg-elevated/95"], [class~="bg-surface/60"], [class~="bg-elevated/70"], [class~="bg-background/80"], [class~="bg-background/85"], [class~="bg-background/90"]) {
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
 }
 html[data-nitro-theme^="theme-vidro"] :is(.bg-surface, .bg-elevated)[class*="rounded"] {
   box-shadow: inset 0 1px 0 var(--nt-glass-hi), inset 0 -1px 0 var(--nt-glass-lo), var(--nt-glass-shadow);
-}
-html[data-nitro-theme^="theme-vidro"] aside.bg-background,
-html[data-nitro-theme^="theme-vidro"] aside .bg-background {
-  -webkit-backdrop-filter: blur(36px) saturate(200%);
-  backdrop-filter: blur(36px) saturate(200%);
 }
 /* botões de destaque: pílula com reflexo, como os controles do iOS */
 html[data-nitro-theme^="theme-vidro"] .bg-accent {
@@ -552,11 +551,9 @@ html[data-nitro-theme^="theme-vidro"] .bg-accent {
   box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 6px 16px -6px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 html[data-nitro-theme^="theme-vidro"] ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
-html[data-nitro-theme^="theme-vidro"] * { scrollbar-color: color-mix(in srgb, var(--primary) 22%, transparent) transparent; }
-/* a miniatura também ganha o vidro, sobre o próprio papel de parede */
+html[data-nitro-theme^="theme-vidro"] { scrollbar-color: color-mix(in srgb, var(--primary) 22%, transparent) transparent; }
+/* a miniatura ganha só o brilho do vidro (sem desfoque: são várias por página) */
 [data-nt-scope^="theme-vidro"] :is(.bg-surface, .bg-elevated) {
-  -webkit-backdrop-filter: blur(14px) saturate(180%);
-  backdrop-filter: blur(14px) saturate(180%);
   box-shadow: inset 0 1px 0 var(--nt-glass-hi), var(--nt-glass-shadow);
 }
 @media (prefers-reduced-transparency: reduce) {

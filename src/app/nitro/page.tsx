@@ -4,6 +4,7 @@ import { ask as confirmDialog } from '@/lib/ui/feedback';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { itemDescription } from '@/lib/nitro/catalogText';
 import { ArrowLeft, CalendarClock, Check, Eye, Lock, Play, Repeat, Sparkles, Star, Trophy, Zap } from 'lucide-react';
 import {
   IntroItem,
@@ -332,87 +333,8 @@ function NitroGallery() {
             />
           </div>
 
-          {/* Pacotes */}
-          <div className="px-4 sm:px-6 pt-5">
-            <BundleShelf
-              avatar={avatar}
-              displayName={displayName}
-              locked={previewOnly}
-              equippedIds={draft}
-              onApply={(b) => {
-                setDraft((prev) => ({ ...prev, ...b.items }));
-                setStatus(previewOnly ? `Experimentando o ${b.name}.` : `${b.name} equipado — toque em Salvar.`);
-              }}
-            />
-          </div>
-
-          {/* Da temporada */}
-          {seasonal.length > 0 && (
-            <div className="px-4 sm:px-6 pt-5">
-              <SeasonShelf
-                items={seasonal}
-                avatar={avatar}
-                equipped={draft}
-                onPick={(i) => {
-                  setKind(i.kind);
-                  setCollection('all');
-                  toggleItem(i);
-                }}
-              />
-            </div>
-          )}
-
-          {/* Conjuntos */}
-          <div className="px-4 sm:px-6 pt-5">
-            <SetShelf avatar={avatar} draft={draft} onApply={applySet} />
-          </div>
-
-          {/* Vitrine: rotação diária + estatística da abertura */}
-          {!previewOnly && (
-            <div className="px-4 sm:px-6 pt-5">
-              <ShowcaseCard
-                draft={draft}
-                onRotate={(on) => setDraft((prev) => ({ ...prev, rotate: on }))}
-                viewerId={viewer!.id}
-                savedIntro={savedCosmetics.intro ?? null}
-                savedBanner={savedCosmetics.banner ?? null}
-              />
-            </div>
-          )}
-
-          {/* Coleções */}
-          <div className="px-4 sm:px-6 pt-5">
-            <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <button
-                type="button"
-                onClick={() => setCollection('all')}
-                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                  collection === 'all' ? 'bg-primary text-background border-primary' : 'border-border text-secondary hover:text-primary'
-                }`}
-              >
-                Todas
-              </button>
-              {NITRO_COLLECTIONS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setCollection(c.id)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                    collection === c.id ? 'bg-primary text-background border-primary' : 'border-border text-secondary hover:text-primary'
-                  }`}
-                >
-                  <span
-                    className="w-2 h-2 rounded-full"
-                    style={{ background: `linear-gradient(135deg, ${c.colors[0]}, ${c.colors[1]})` }}
-                  />
-                  {c.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Categorias */}
-          <div className="px-4 sm:px-6 pt-3 border-b border-border">
+          <div className="sticky top-14 z-20 px-4 sm:px-6 pt-4 border-b border-border bg-background">
             <div className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {KIND_ORDER.map((k) => (
                 <button
@@ -429,6 +351,33 @@ function NitroGallery() {
             </div>
           </div>
 
+          {/* Coleções */}
+          <div className="px-4 sm:px-6 pt-4">
+            <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <button
+                type="button"
+                onClick={() => setCollection('all')}
+                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                  collection === 'all' ? 'bg-primary text-background border-primary' : 'border-transparent text-muted hover:text-primary'
+                }`}
+              >
+                Todas
+              </button>
+              {NITRO_COLLECTIONS.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCollection(c.id)}
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                    collection === c.id ? 'bg-primary text-background border-primary' : 'border-transparent text-muted hover:text-primary'
+                  }`}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {kind === 'frame' && (collection === 'all' || collection === 'patentes') && (
             <p className="px-4 sm:px-6 pt-3 text-[11px] text-muted">
               Molduras de <strong className="text-secondary">Patentes</strong> acompanham os níveis de contribuinte; só as dos níveis 4 e 5 são animadas.
@@ -436,7 +385,7 @@ function NitroGallery() {
           )}
 
           {/* Grade de itens */}
-          <div className="p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
+          <div className="p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-3 2xl:grid-cols-4 gap-x-4 gap-y-6">
             {items.map((item) => (
               <ItemCard
                 key={item.id}
@@ -479,7 +428,60 @@ function NitroGallery() {
             </div>
           )}
 
-          <div className="xl:hidden px-4 sm:px-6 pb-8">
+          {/* Pacotes, temporada, conjuntos e vitrine: depois do catálogo */}
+          <div className="mt-4 border-t border-border">
+            <h2 className="px-4 sm:px-6 pt-6 text-sm font-semibold text-primary">Pacotes e conjuntos</h2>
+          {/* Pacotes */}
+          <div className="px-4 sm:px-6 pt-4">
+            <BundleShelf
+              avatar={avatar}
+              displayName={displayName}
+              locked={previewOnly}
+              equippedIds={draft}
+              onApply={(b) => {
+                setDraft((prev) => ({ ...prev, ...b.items }));
+                setStatus(previewOnly ? `Experimentando o ${b.name}.` : `${b.name} equipado — toque em Salvar.`);
+              }}
+            />
+          </div>
+
+          {/* Da temporada */}
+          {seasonal.length > 0 && (
+            <div className="px-4 sm:px-6 pt-4">
+              <SeasonShelf
+                items={seasonal}
+                avatar={avatar}
+                equipped={draft}
+                onPick={(i) => {
+                  setKind(i.kind);
+                  setCollection('all');
+                  toggleItem(i);
+                }}
+              />
+            </div>
+          )}
+
+          {/* Conjuntos */}
+          <div className="px-4 sm:px-6 pt-4">
+            <SetShelf avatar={avatar} draft={draft} onApply={applySet} />
+          </div>
+
+          {/* Vitrine: rotação diária + estatística da abertura */}
+          {!previewOnly && (
+            <div className="px-4 sm:px-6 pt-4">
+              <ShowcaseCard
+                draft={draft}
+                onRotate={(on) => setDraft((prev) => ({ ...prev, rotate: on }))}
+                viewerId={viewer!.id}
+                savedIntro={savedCosmetics.intro ?? null}
+                savedBanner={savedCosmetics.banner ?? null}
+              />
+            </div>
+          )}
+
+          </div>
+
+          <div className="xl:hidden px-4 sm:px-6 pt-6 pb-8">
             <div className="p-4 rounded-2xl bg-surface border border-border">
               <NitroSettingsPanel value={draft} onChange={setDraft} level={level} showEquipped />
             </div>
@@ -575,7 +577,7 @@ function PreviewCard({
           type="button"
           onClick={onTestIntro}
           disabled={!draft.intro}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full border border-border text-xs font-semibold text-secondary hover:text-primary disabled:opacity-40"
+          className="flex-1 whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full border border-border text-xs font-semibold text-secondary hover:text-primary disabled:opacity-40"
         >
           <Play className="w-3.5 h-3.5" /> Abertura
         </button>
@@ -583,11 +585,11 @@ function PreviewCard({
           type="button"
           onClick={onSave}
           disabled={!locked && (!dirty || saving)}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-primary text-background hover:opacity-90 text-xs font-semibold disabled:opacity-40"
+          className="flex-1 whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-primary text-background hover:opacity-90 text-xs font-semibold disabled:opacity-40"
         >
           {locked ? (
             <>
-              <Zap className="w-3.5 h-3.5" /> Entrar para salvar
+              <Zap className="w-3.5 h-3.5" /> Entrar
             </>
           ) : (
             <>
@@ -662,23 +664,32 @@ function ItemCard({
           : lock === 'season' && item.season
             ? `Item de ${item.season.label}. ${seasonHint(item.season)}`
             : 'Item de evento';
-  const coll = getCollection(item.collection);
-  const category = item.kind === 'tag' && item.category ? item.category : coll.name;
+
+  const action = equipped ? 'Remover' : locked ? 'Experimentar' : 'Equipar';
+  const badge =
+    lockLabel ? (
+      <span className="inline-flex items-center gap-1 text-muted" title={lockTitle}>
+        <Lock className="w-2.5 h-2.5" /> {lockLabel}
+      </span>
+    ) : item.requirement.type === 'achievement' ? (
+      <span className="inline-flex items-center gap-1 text-amber-400/90">
+        <Trophy className="w-2.5 h-2.5" /> Conquistado
+      </span>
+    ) : item.requirement.type === 'level' && item.requirement.min > 0 ? (
+      <span className="inline-flex items-center gap-1 text-emerald-400/90">
+        <Check className="w-2.5 h-2.5" /> Seu nível
+      </span>
+    ) : null;
 
   return (
-    <div
-      className={`group relative flex flex-col rounded-2xl border bg-surface overflow-hidden transition-colors ${
-        equipped ? 'border-primary/60 ring-1 ring-primary/30' : 'border-border hover:border-primary/25'
-      }`}
-    >
+    <div className="group relative flex flex-col [content-visibility:auto] [contain-intrinsic-size:auto_200px]">
       <button
         type="button"
         onClick={onToggle}
-        className="relative h-32 flex items-center justify-center overflow-hidden"
-        style={{
-          background: `radial-gradient(circle at 50% 45%, ${coll.colors[0]}1a, transparent 70%)`,
-        }}
-        aria-label={`${equipped ? 'Remover' : 'Equipar'} ${item.name}`}
+        className={`relative h-32 flex items-center justify-center overflow-hidden rounded-xl bg-surface transition-shadow ${
+          equipped ? 'ring-2 ring-primary' : 'ring-1 ring-border group-hover:ring-primary/30'
+        }`}
+        aria-label={`${action} ${item.name}`}
       >
         {item.kind === 'frame' && (
           <FramePreview frameId={item.id} size={60} live>
@@ -707,8 +718,8 @@ function ItemCard({
           </>
         )}
         {item.kind === 'intro' && (
-          <span className="flex flex-col items-center gap-1.5 text-secondary">
-            <Sparkles className="w-7 h-7" style={{ color: coll.colors[0] }} />
+          <span className="flex flex-col items-center gap-1.5 text-muted">
+            <Sparkles className="w-6 h-6" />
             <span className="text-[10px] font-mono">{(item.durationMs / 1000).toFixed(1)}s</span>
           </span>
         )}
@@ -717,79 +728,52 @@ function ItemCard({
             <Check className="w-3 h-3" />
           </span>
         )}
-        {favorite && !onFavorite && (
-          <Star className="absolute bottom-2 right-2 w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-        )}
-        {lockLabel && (
-          <span
-            className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/45 text-white/85 backdrop-blur"
-            title={lockTitle}
-          >
-            <Lock className="w-2.5 h-2.5" /> {lockLabel}
-          </span>
-        )}
-        {!lock && item.requirement.type === 'achievement' && (
-          <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/45 text-amber-200 backdrop-blur">
-            <Trophy className="w-2.5 h-2.5" /> Conquistado
-          </span>
-        )}
-        {item.season && lock !== 'season' && !lockLabel && (
-          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-black/55 text-white border border-white/20 backdrop-blur">
-            <CalendarClock className="w-2.5 h-2.5" /> {item.season.label} · {seasonHint(item.season)}
-          </span>
-        )}
-        {lock === 'season' && item.season && (
-          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-black/55 text-white border border-white/20 backdrop-blur">
-            <CalendarClock className="w-2.5 h-2.5" /> {seasonHint(item.season)}
-          </span>
-        )}
-        {!lock && item.requirement.type === 'level' && item.requirement.min > 0 && (
-          <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-black/45 text-emerald-200 backdrop-blur">
-            <Check className="w-2.5 h-2.5" /> Seu nível
-          </span>
-        )}
+        {/* ação no hover (desktop) */}
+        <span className="pointer-events-none absolute inset-x-0 bottom-2 hidden sm:flex justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+          <span className="px-2.5 py-1 rounded-full bg-primary text-background text-[11px] font-semibold">{action}</span>
+        </span>
       </button>
 
-      <div className="p-3 flex-1 flex flex-col gap-1.5 border-t border-border">
-        <p className="text-[13px] font-semibold text-primary leading-tight">{item.name}</p>
-        <p className="text-[11px] text-muted leading-snug line-clamp-2">{item.description}</p>
-        <p className="mt-auto pt-1 text-[11px] text-muted truncate">
-          {category} · {item.rarity}
-        </p>
-        <div className="flex gap-1.5 pt-1">
+      {(onTest || onFavorite || favorite) && (
+        <div className="absolute top-2 left-2 flex gap-1 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
           {onTest && (
             <button
               type="button"
               onClick={onTest}
-              className="inline-flex items-center justify-center gap-1 px-2 py-1 rounded-full border border-border text-[11px] text-secondary hover:text-primary"
+              aria-label={`Testar ${item.name}`}
+              className="w-6 h-6 inline-flex items-center justify-center rounded-full bg-background/80 text-primary ring-1 ring-border"
             >
-              <Play className="w-3 h-3" /> Testar
+              <Play className="w-3 h-3" />
             </button>
           )}
-          {onFavorite && (
+          {onFavorite ? (
             <button
               type="button"
               onClick={onFavorite}
               aria-pressed={favorite}
               title={favorite ? 'Tirar dos favoritos da rotação' : 'Favoritar para a rotação diária'}
               aria-label={favorite ? 'Tirar dos favoritos' : 'Favoritar'}
-              className={`inline-flex items-center justify-center w-7 py-1 rounded-full border text-[11px] transition-colors ${
-                favorite ? 'border-amber-400/60 text-amber-400 bg-amber-400/10' : 'border-border text-muted hover:text-amber-400'
+              className={`w-6 h-6 inline-flex items-center justify-center rounded-full bg-background/80 ring-1 ring-border ${
+                favorite ? 'text-amber-400' : 'text-muted hover:text-amber-400'
               }`}
             >
               <Star className={`w-3 h-3 ${favorite ? 'fill-amber-400' : ''}`} />
             </button>
+          ) : (
+            favorite && <Star className="w-3.5 h-3.5 m-1 text-amber-400 fill-amber-400" />
           )}
-          <button
-            type="button"
-            onClick={onToggle}
-            className={`flex-1 px-2 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
-              equipped ? 'border border-border text-secondary hover:text-danger' : 'border border-border text-primary hover:bg-elevated'
-            }`}
-          >
-            {equipped ? 'Remover' : locked ? 'Experimentar' : 'Equipar'}
-          </button>
         </div>
+      )}
+
+      <div className="pt-2.5 px-0.5 min-w-0">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-[13px] font-medium text-primary leading-tight truncate">{item.name}</p>
+          {badge && <span className="shrink-0 text-[10px]">{badge}</span>}
+        </div>
+        <p className="mt-1 text-[11px] text-muted leading-snug line-clamp-2">
+          {item.season ? `${item.season.label} · ${seasonHint(item.season)} ` : ''}
+          {itemDescription(item.id)}
+        </p>
       </div>
     </div>
   );

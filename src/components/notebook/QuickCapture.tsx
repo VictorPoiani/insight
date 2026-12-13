@@ -9,6 +9,7 @@
 import { notify } from '@/lib/ui/feedback';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
+import { useEscape } from '@/lib/ui/useEscape';
 import { createClient } from '@/lib/supabase/client';
 import { enqueueWrite, idbGet, isNetworkError } from '@/lib/notebook/localStore';
 
@@ -56,6 +57,8 @@ export function QuickCapture() {
   const [text, setText] = useState('');
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'queued' | 'denied'>('idle');
   const ta = useRef<HTMLTextAreaElement>(null);
+  // Esc pela pilha comum: fecha só a captura (não sai do modo foco nem fecha o que está atrás)
+  useEscape(() => setOpen(false), open);
   /** a conta tem o Notebook? (null = ainda não sabe) */
   const allowed = useRef<boolean | null>(null);
   useEffect(() => {
@@ -171,7 +174,6 @@ export function QuickCapture() {
         aria-label="Capturar ideia"
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') setOpen(false);
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save();
         }}
       >

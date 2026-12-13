@@ -4,7 +4,7 @@ import { extractEntryRefs } from './entries';
 import { extractSourceRefs } from './sources';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { drainQueue, idbAll, idbDel, idbGet, idbPut, isNetworkError, onPendingChange, pendingCount, queuedWrites } from './localStore';
+import { clearItem, drainQueue, dropQueued, idbAll, idbGet, idbPut, isNetworkError, onPendingChange, pendingCount, persistItem, queuedWrites, walReady } from './localStore';
 import type { PostBlock } from '@/types/database';
 import { countWords, extractLinks, extractTags, htmlToText } from './markdown';
 import { getTemplate } from './templates';
@@ -31,6 +31,16 @@ export interface NotebookRevision {
 }
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'offline';
+
+/** o que fica no outbox por nota */
+interface OutboxValue {
+  patch: Patch;
+  base: number | null;
+  ts: number;
+  insert?: boolean;
+  /** nota inteira (só das criadas sem rede): abre e sobe mesmo sem a cópia em docs */
+  doc?: NotebookItem;
+}
 
 const LOCAL_KEY = (profileId: string) => `insight-notebook-pending:${profileId}`;
 const OUT_KEY = (profileId: string, id: string) => `${profileId}:item:${id}`;
@@ -110,6 +120,14 @@ function metaOf(p: Patch | undefined): Partial<NotebookItem> {
   return meta as Partial<NotebookItem>;
 }
 
+/** Limite de espera de um envio: uma resposta que nunca chega não pode segurar os próximos. */
+function sendTimeout(ms = 20000): AbortSignal {
+  if (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal) return AbortSignal.timeout(ms);
+  const c = new AbortController();
+  setTimeout(() => c.abort(), ms);
+  return c.signal;
+}
+
 /** id local para notas criadas sem rede (o banco aceita o uuid do cliente). */
 function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
@@ -137,11 +155,21 @@ export function useNotebook(profileId: string | null) {
   const lastRevision = useRef<Map<string, number>>(new Map());
   /** notas criadas sem rede: o primeiro envio é um insert (upsert), não update */
   const inserts = useRef<Set<string>>(new Set());
+  /** nota inteira das criadas sem rede (base do insert; não depende do estado da tela) */
+  const localDocs = useRef<Map<string, NotebookItem>>(new Map());
+  /** envio em andamento por nota: nunca dois ao mesmo tempo (o mais antigo não pode vencer) */
+  const inflight = useRef<Map<string, Patch>>(new Map());
+  const rerun = useRef<Set<string>>(new Set());
+  /** apagadas de vez nesta sessão: um envio que falhar depois não as traz de volta */
+  const destroyed = useRef<Set<string>>(new Set());
+  const flushAllRef = useRef<() => Promise<void>>(async () => undefined);
 
   // ------------------------------------------------------------ carga inicial
   const reload = useCallback(async () => {
     if (!profileId) return;
     setLoading(true);
+    // o que ficou do fechar da última aba entra antes de qualquer leitura
+    await walReady();
     // aparelho sem rede: vai direto à lista guardada (o cliente do Supabase
     // tentaria de novo por vários segundos antes de desistir)
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -170,26 +198,47 @@ export function useNotebook(profileId: string | null) {
     // o que ainda está só no aparelho vence a lista (renomear, mover, fixar,
     // lixeira e notas criadas sem rede não "desfazem" ao recarregar)
     const prefix = `${profileId}:item:`;
-    const outbox = await idbAll<{ patch: Patch; insert?: boolean }>('outbox', prefix);
+    const outbox = await idbAll<OutboxValue>('outbox', prefix);
     for (const [key, v] of outbox) {
       const id = key.slice(prefix.length);
-      if (!next[id] && v.insert) {
-        const doc = await idbGet<NotebookItem>('docs', DOC_KEY(profileId, id));
-        if (doc) next[id] = { ...doc, _full: true };
+      if (destroyed.current.has(id)) continue;
+      if (v.insert) {
+        // criada sem rede: a nota inteira está aqui (mesmo que a lista guardada já a tenha só com o título)
+        const doc = localDocs.current.get(id) || v.doc || (await idbGet<NotebookItem>('docs', DOC_KEY(profileId, id)));
+        if (doc) {
+          localDocs.current.set(id, { ...doc, _full: true });
+          next[id] = { ...(next[id] || {}), ...doc, ...(v.patch || {}), id, _full: true } as NotebookItem;
+        }
         inserts.current.add(id);
       }
       if (next[id]) next[id] = { ...next[id], ...metaOf(v.patch) };
     }
-    // criações na fila (ex.: captura rápida sem rede) também aparecem na lista
+    let converted = false;
+    // criações na fila (ex.: captura rápida sem rede) viram notas locais comuns:
+    // abrem, editam, renomeiam e apagam como qualquer nota criada sem rede
     for (const q of await queuedWrites(profileId).catch(() => [])) {
-      if (q.table !== 'notebook_items' || q.op !== 'insert' || next[q.id] || !q.row) continue;
+      if (q.table !== 'notebook_items' || q.op !== 'insert' || !q.row) continue;
+      if (next[q.id] || destroyed.current.has(q.id)) {
+        // já está na lista (veio do servidor ou já foi convertida): a fila sobra
+        if (inserts.current.has(q.id) || destroyed.current.has(q.id)) void dropQueued(profileId, q);
+        continue;
+      }
       const r = q.row as Partial<NotebookItem>;
-      next[q.id] = {
-        parent_id: null, icon: null, color: null, pinned: false, is_template: false, archived_at: null, links: [], tags: [], word_count: 0,
-        created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-        ...r, id: q.id, profile_id: profileId, content: '', blocks: null, data: {} as NotebookItemData, _full: false,
+      const at = new Date(Math.floor(q.ts) || Date.now()).toISOString();
+      const doc = {
+        parent_id: null, icon: null, color: null, pinned: false, is_template: false, archived_at: null, published_post_id: null,
+        position: 1, content: '', blocks: null, links: [], tags: [], word_count: 0, created_at: at, updated_at: at,
+        ...r, data: (r.data || {}) as NotebookItemData, id: q.id, profile_id: profileId, _full: true,
       } as NotebookItem;
+      next[q.id] = doc;
+      localDocs.current.set(q.id, doc);
+      cacheDoc(doc);
+      inserts.current.add(q.id);
+      if (!pending.current.has(q.id)) pending.current.set(q.id, {});
+      void persistLocal(q.id).then(() => dropQueued(profileId, q));
+      converted = true;
     }
+    if (converted && !offline) setTimeout(() => void flushAllRef.current(), 300);
     for (const [id, p] of pending.current) if (next[id]) next[id] = { ...next[id], ...metaOf(p) };
     // mantém o que já estava aberto/carregado
     for (const [id, cur] of Object.entries(itemsRef.current)) {
@@ -199,6 +248,7 @@ export function useNotebook(profileId: string | null) {
     setError(null);
     setOfflineEmpty(noCache);
     setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileId, supabase]);
 
   useEffect(() => {
@@ -225,6 +275,7 @@ export function useNotebook(profileId: string | null) {
   useEffect(() => {
     if (!profileId) return;
     void (async () => {
+      await walReady();
       // formato antigo (localStorage) passa para o IndexedDB
       try {
         const raw = localStorage.getItem(LOCAL_KEY(profileId));
@@ -235,14 +286,18 @@ export function useNotebook(profileId: string | null) {
       } catch {
         /* ignora */
       }
-      const saved = await idbAll<{ patch: Patch; base: number | null; insert?: boolean }>('outbox', `${profileId}:item:`);
+      const saved = await idbAll<OutboxValue>('outbox', `${profileId}:item:`);
       for (const [key, v] of saved) {
         const id = key.slice(`${profileId}:item:`.length);
-        if (v.insert) inserts.current.add(id);
+        if (destroyed.current.has(id)) continue;
+        if (v.insert) {
+          inserts.current.add(id);
+          if (v.doc && !localDocs.current.has(id)) localDocs.current.set(id, { ...v.doc, _full: true });
+        }
         pending.current.set(id, { ...v.patch, ...(pending.current.get(id) || {}) });
         if (v.base != null && !baseVersion.current.has(id)) baseVersion.current.set(id, v.base);
-        scheduleFlush(id, 300);
       }
+      if (saved.length) setTimeout(() => void flushAllRef.current(), 300);
       void refreshPending();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -258,15 +313,35 @@ export function useNotebook(profileId: string | null) {
   useEffect(() => onPendingChange(() => void refreshPending()), [refreshPending]);
 
   /** Guarda a edição pendente no aparelho (IndexedDB) antes de tentar a rede. */
+  // Grava de forma síncrona num diário (localStorage) e depois no IndexedDB:
+  // fechar ou recarregar a aba no meio não perde a edição.
   const persistLocal = useCallback(
-    (id?: string) => {
-      if (!profileId) return;
-      const ids = id ? [id] : Array.from(pending.current.keys());
+    (id?: string): Promise<void> => {
+      if (!profileId) return Promise.resolve();
+      const ids = id ? [id] : Array.from(new Set([...pending.current.keys(), ...inflight.current.keys()]));
+      const jobs: Promise<void>[] = [];
       for (const k of ids) {
-        const patch = pending.current.get(k);
-        if (patch) void idbPut('outbox', OUT_KEY(profileId, k), { patch, base: baseVersion.current.get(k) ?? null, ts: Date.now(), insert: inserts.current.has(k) || undefined });
-        else void idbDel('outbox', OUT_KEY(profileId, k));
+        if (destroyed.current.has(k)) continue;
+        const p = pending.current.get(k);
+        const f = inflight.current.get(k);
+        // o que está a caminho do servidor também fica guardado até a resposta
+        const patch = p || f ? { ...(f || {}), ...(p || {}) } : null;
+        const isInsert = inserts.current.has(k);
+        if (patch || isInsert) {
+          const value: OutboxValue = { patch: patch || {}, base: baseVersion.current.get(k) ?? null, ts: Date.now() };
+          if (isInsert) {
+            value.insert = true;
+            const base = localDocs.current.get(k) || itemsRef.current[k];
+            if (base) {
+              const { _full: _f, ...doc } = { ...base, ...(patch || {}) } as NotebookItem;
+              void _f;
+              value.doc = doc as NotebookItem;
+            }
+          }
+          jobs.push(persistItem(profileId, k, value));
+        } else jobs.push(clearItem(profileId, k));
       }
+      return Promise.all(jobs).then(() => undefined);
     },
     [profileId]
   );
@@ -300,11 +375,29 @@ export function useNotebook(profileId: string | null) {
   // ------------------------------------------------------------ salvamento
   const flush = useCallback(
     async (id: string) => {
+      // um envio por vez por nota: o próximo sai quando este responder
+      if (inflight.current.has(id)) {
+        rerun.current.add(id);
+        return;
+      }
       const patch = pending.current.get(id);
       if (!patch) return;
-      pending.current.delete(id);
+      if (destroyed.current.has(id)) {
+        pending.current.delete(id);
+        return;
+      }
+      const t0 = timers.current.get(id);
+      if (t0) clearTimeout(t0);
       timers.current.delete(id);
-      const cur = itemsRef.current[id];
+      // sem rede: já está guardado no aparelho; sobe quando a conexão voltar
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setSaveState('offline');
+        void refreshPending();
+        return;
+      }
+      pending.current.delete(id);
+      inflight.current.set(id, patch);
+      const cur = itemsRef.current[id] || localDocs.current.get(id);
       const row: Record<string, unknown> = { ...patch };
       if (cur && ('content' in patch || 'blocks' in patch || 'data' in patch || 'template' in patch)) {
         Object.assign(row, deriveFields({ ...cur, ...patch } as NotebookItem));
@@ -312,7 +405,7 @@ export function useNotebook(profileId: string | null) {
       setSaveState('saving');
       if (inserts.current.has(id)) {
         // criada sem rede: sobe a nota inteira de uma vez
-        const full = { ...(cur || {}), ...patch } as NotebookItem;
+        const full = { ...(localDocs.current.get(id) || {}), ...(cur || {}), ...patch } as NotebookItem;
         const ins = {
           id,
           profile_id: profileId,
@@ -331,32 +424,44 @@ export function useNotebook(profileId: string | null) {
           archived_at: full.archived_at ?? null,
           ...deriveFields(full),
         };
-        const { data: got, error: insErr } = await supabase.from('notebook_items').upsert(ins).select('updated_at, version').maybeSingle();
+        let insRes: { data: { updated_at: string; version: number } | null; error: { message: string } | null };
+        try {
+          insRes = await supabase.from('notebook_items').upsert(ins).select('updated_at, version').abortSignal(sendTimeout()).maybeSingle();
+        } catch (e) {
+          insRes = { data: null, error: { message: String((e as Error)?.message || e) } };
+        }
+        const { data: got, error: insErr } = insRes;
+        inflight.current.delete(id);
+        if (destroyed.current.has(id)) {
+          // apagada de vez enquanto subia: se chegou ao servidor, apaga lá também
+          if (!insErr) void supabase.from('notebook_items').delete().eq('id', id).then(() => {});
+          return;
+        }
         if (insErr) {
-          pending.current.set(id, { ...patch, ...(pending.current.get(id) || {}) });
-          persistLocal(id);
-          const offline = isNetworkError(insErr);
-          setSaveState(offline ? 'offline' : 'error');
-          if (!offline) setError(insErr.message);
-          const tries = (retries.current.get(id) || 0) + 1;
-          retries.current.set(id, tries);
-          timers.current.set(id, setTimeout(() => void flush(id), Math.min(60000, 4000 * 2 ** Math.min(tries, 4))));
-          void refreshPending();
+          failed(id, patch, insErr);
           return;
         }
         inserts.current.delete(id);
+        localDocs.current.delete(id);
         retries.current.delete(id);
-        if (!pending.current.has(id)) persistLocal(id);
+        void persistLocal(id);
         if (got) setItems((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], updated_at: got.updated_at, version: got.version } } : prev));
         setSaveState(pending.current.size ? 'saving' : 'saved');
         void refreshPending();
+        again(id);
         return;
       }
       const touchesContent = CONTENT_FIELDS.some((f) => f in patch);
       const base = baseVersion.current.get(id) ?? cur?.version;
       let q = supabase.from('notebook_items').update(row).eq('id', id);
       if (touchesContent && base != null) q = q.eq('version', base);
-      let { data, error: err } = await q.select('updated_at, version').maybeSingle();
+      let data: { updated_at: string; version: number } | null = null;
+      let err: { message: string } | null = null;
+      try {
+        ({ data, error: err } = await q.select('updated_at, version').abortSignal(sendTimeout()).maybeSingle());
+      } catch (e) {
+        err = { message: String((e as Error)?.message || e) };
+      }
       if (!err && !data && touchesContent && base != null) {
         // outro aparelho ou aba gravou antes: a versão de lá vira um instantâneo
         // no histórico (nada se perde) e a edição daqui segue como atual
@@ -376,24 +481,17 @@ export function useNotebook(profileId: string | null) {
         }
         ({ data, error: err } = await supabase.from('notebook_items').update(row).eq('id', id).select('updated_at, version').maybeSingle());
       }
+      inflight.current.delete(id);
+      if (destroyed.current.has(id)) return;
       if (err) {
-        // devolve para a fila e guarda no aparelho
-        pending.current.set(id, { ...patch, ...(pending.current.get(id) || {}) });
-        persistLocal(id);
-        const offline = isNetworkError(err);
-        setSaveState(offline ? 'offline' : 'error');
-        if (!offline) setError(err.message);
-        const tries = (retries.current.get(id) || 0) + 1;
-        retries.current.set(id, tries);
-        timers.current.set(id, setTimeout(() => void flush(id), Math.min(60000, 4000 * 2 ** Math.min(tries, 4))));
-        void refreshPending();
+        failed(id, patch, err);
         return;
       }
       retries.current.delete(id);
-      if (!pending.current.has(id)) {
-        baseVersion.current.delete(id);
-        persistLocal(id);
-      } else if (data?.version != null) baseVersion.current.set(id, data.version);
+      if (!pending.current.has(id)) baseVersion.current.delete(id);
+      else if (data?.version != null) baseVersion.current.set(id, data.version);
+      void persistLocal(id);
+      again(id);
       if (data) {
         setItems((prev) => {
           if (!prev[id]) return prev;
@@ -428,6 +526,27 @@ export function useNotebook(profileId: string | null) {
     [persistLocal, profileId, supabase, cacheDoc, refreshPending]
   );
   const retries = useRef<Map<string, number>>(new Map());
+
+  /** Envio falhou: devolve à fila (o que foi editado depois vence) e tenta de novo. */
+  function failed(id: string, patch: Patch, err: { message: string }) {
+    rerun.current.delete(id);
+    pending.current.set(id, { ...patch, ...(pending.current.get(id) || {}) });
+    void persistLocal(id);
+    const offline = isNetworkError(err);
+    setSaveState(offline ? 'offline' : 'error');
+    if (!offline) setError(err.message);
+    // sem rede de verdade: o evento "online" manda tudo; com rede, tenta com espera crescente
+    if (!(typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      const tries = (retries.current.get(id) || 0) + 1;
+      retries.current.set(id, tries);
+      scheduleFlush(id, Math.min(60000, 4000 * 2 ** Math.min(tries, 4)));
+    }
+    void refreshPending();
+  }
+  /** Editou enquanto subia: manda o resto agora. */
+  function again(id: string) {
+    if (rerun.current.delete(id) && pending.current.has(id)) scheduleFlush(id, 0);
+  }
 
   function scheduleFlush(id: string, delay: number) {
     const t = timers.current.get(id);
@@ -466,10 +585,26 @@ export function useNotebook(profileId: string | null) {
   );
 
   const flushAll = useCallback(async () => {
-    await Promise.all(Array.from(pending.current.keys()).map((id) => flush(id)));
+    const ids = Array.from(pending.current.keys());
+    // criadas sem rede primeiro, uma a uma e a pasta antes do que está dentro
+    // (o banco exige que a pasta-mãe exista)
+    const depth = (id: string) => {
+      let d = 0;
+      let p = (itemsRef.current[id] || localDocs.current.get(id))?.parent_id;
+      while (p && inserts.current.has(p) && d < 50) {
+        d++;
+        p = (itemsRef.current[p] || localDocs.current.get(p))?.parent_id;
+      }
+      return d;
+    };
+    const created = ids.filter((id) => inserts.current.has(id)).sort((a, b) => depth(a) - depth(b));
+    for (const id of created) await flush(id);
+    await Promise.all(ids.filter((id) => !inserts.current.has(id) && !created.includes(id)).map((id) => flush(id)));
     // fila de fora das notas (Quick Capture, verbetes, fontes): se algo subiu, recarrega a lista
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (profileId && (await drainQueue(profileId, supabase)) > 0) void reload();
   }, [flush, profileId, supabase, reload]);
+  flushAllRef.current = flushAll;
 
   // a conexão voltou: manda tudo o que ficou guardado
   useEffect(() => {
@@ -493,14 +628,17 @@ export function useNotebook(profileId: string | null) {
   // salva antes de sair
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === 'hidden') void flushAll();
+      if (document.visibilityState !== 'hidden') return;
+      if (pending.current.size || inflight.current.size) void persistLocal();
+      if (navigator.onLine) void flushAll();
     };
     const onUnload = (e: BeforeUnloadEvent) => {
-      if (pending.current.size) {
-        persistLocal();
-        void flushAll();
+      if (pending.current.size || inflight.current.size) {
+        // diário síncrono: o que estiver pendente sobrevive mesmo se a aba morrer agora
+        void persistLocal();
+        if (navigator.onLine) void flushAll();
         // sem rede tudo já está guardado no aparelho: não pergunta "Sair do site?"
-        if (navigator.onLine) e.preventDefault();
+        if (navigator.onLine && pending.current.size) e.preventDefault();
       }
     };
     document.addEventListener('visibilitychange', onHide);
@@ -524,14 +662,16 @@ export function useNotebook(profileId: string | null) {
       let fromServer = data as unknown as NotebookItem | null;
       if (err || !data) {
         // sem rede: abre a cópia guardada no aparelho
-        const cached = profileId && err && isNetworkError(err) ? await idbGet<NotebookItem>('docs', DOC_KEY(profileId, id)) : undefined;
+        const cached =
+          (profileId && err && isNetworkError(err) ? await idbGet<NotebookItem>('docs', DOC_KEY(profileId, id)) : undefined) || localDocs.current.get(id);
         if (!cached) return null;
         fromServer = cached;
       }
       const full = { ...(fromServer as NotebookItem), data: ((fromServer as any).data || {}) as NotebookItemData, _full: true };
       cacheDoc(full);
-      // se há edição pendente local, ela vence
-      const p = pending.current.get(id);
+      // se há edição pendente local, ela vence (na memória ou ainda só no outbox)
+      let p: Patch | undefined = pending.current.get(id) || inflight.current.get(id);
+      if (!p && profileId) p = (await idbGet<OutboxValue>('outbox', OUT_KEY(profileId, id)))?.patch;
       const merged = p ? ({ ...full, ...p } as NotebookItem) : full;
       setItems((prev) => ({ ...prev, [id]: merged }));
       return merged;
@@ -609,10 +749,11 @@ export function useNotebook(profileId: string | null) {
           _full: true,
         } as unknown as NotebookItem;
         inserts.current.add(local.id);
+        localDocs.current.set(local.id, local);
         setItems((prev) => ({ ...prev, [local.id]: local }));
         cacheDoc(local);
         pending.current.set(local.id, {});
-        persistLocal(local.id);
+        void persistLocal(local.id);
         setSaveState('offline');
         void refreshPending();
         return local;
@@ -675,8 +816,8 @@ export function useNotebook(profileId: string | null) {
   const destroy = useCallback(
     async (id: string) => {
       const ids = [id, ...descendants(id)];
-      // criada sem rede e nunca enviada: some só daqui
-      const localOnly = inserts.current.has(id);
+      // criada sem rede e nunca enviada (ela e o que está dentro): some só daqui
+      const localOnly = ids.every((k) => inserts.current.has(k));
       if (!localOnly) {
         // primeiro o servidor; só depois apaga a cópia local (sem rede, nada é tocado)
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -690,12 +831,16 @@ export function useNotebook(profileId: string | null) {
         }
       }
       ids.forEach((k) => {
+        destroyed.current.add(k);
         pending.current.delete(k);
+        rerun.current.delete(k);
+        const t = timers.current.get(k);
+        if (t) clearTimeout(t);
+        timers.current.delete(k);
         inserts.current.delete(k);
-        if (profileId) {
-          void idbDel('outbox', OUT_KEY(profileId, k));
-          void idbDel('docs', DOC_KEY(profileId, k));
-        }
+        localDocs.current.delete(k);
+        // diário síncrono + IndexedDB: recarregar logo depois não traz a nota de volta
+        if (profileId) void persistItem(profileId, k, null).then(() => refreshPending());
       });
       setItems((prev) => {
         const next = { ...prev };
@@ -704,7 +849,7 @@ export function useNotebook(profileId: string | null) {
       });
       return true;
     },
-    [descendants, supabase, profileId]
+    [descendants, supabase, profileId, refreshPending]
   );
 
   const move = useCallback(

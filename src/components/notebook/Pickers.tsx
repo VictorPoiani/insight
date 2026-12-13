@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, CornerDownLeft, Plus, Loader2, Hash } from 'lucide-react';
 import type { NotebookItem } from '@/lib/notebook/types';
+import { useEscape } from '@/lib/ui/useEscape';
 import { NOTEBOOK_TEMPLATES, SECTION_LABELS, type NotebookTemplateDef, type TemplateSection } from '@/lib/notebook/templates';
 import type { NotebookApi } from '@/lib/notebook/useNotebook';
 import type { EntriesApi } from '@/lib/notebook/useEntries';
@@ -59,6 +60,7 @@ export function QuickSwitcher({
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  useEscape(onClose);
 
   const results = useMemo(() => {
     const live = Object.values(api.items).filter((i) => !i.archived_at);
@@ -102,7 +104,6 @@ export function QuickSwitcher({
               if (e.key === 'ArrowDown') (e.preventDefault(), setSel((s) => Math.min(total - 1, s + 1)));
               if (e.key === 'ArrowUp') (e.preventDefault(), setSel((s) => Math.max(0, s - 1)));
               if (e.key === 'Enter') (e.preventDefault(), choose(sel));
-              if (e.key === 'Escape') onClose();
             }}
             placeholder="Buscar nota pelo nome… ou digite um nome novo para criar"
             className="flex-1 bg-transparent text-[15px] outline-none placeholder:text-[var(--nb-ink-3)]"
@@ -173,6 +174,7 @@ export function TemplatePicker({
   parentTitle?: string | null;
 }) {
   const [q, setQ] = useState('');
+  useEscape(onClose);
   const mine = Object.values(api.items).filter((i) => i.is_template && !i.archived_at);
   const qq = q.trim().toLowerCase();
   const list = NOTEBOOK_TEMPLATES.filter((t) => !t.hidden).filter((t) => !qq || t.name.toLowerCase().includes(qq) || t.description.toLowerCase().includes(qq));
@@ -192,7 +194,6 @@ export function TemplatePicker({
               autoFocus
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && onClose()}
               placeholder="Buscar modelo…"
               className="flex-1 bg-transparent text-sm outline-none"
             />

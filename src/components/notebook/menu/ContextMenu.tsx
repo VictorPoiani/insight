@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight } from 'lucide-react';
+import { useEscape } from '@/lib/ui/useEscape';
 
 /**
  * Menu de contexto (botão direito) do Notebook: um só sistema para todo o app.
@@ -76,6 +77,8 @@ function MenuPanel({ x, y, items, title, onClose, nested = false }: { x: number;
   const [pos, setPos] = useState({ left: x, top: y });
   const [active, setActive] = useState(-1);
   const [sub, setSub] = useState<{ i: number; x: number; y: number } | null>(null);
+  // Esc pela pilha comum: fecha só o menu, mesmo aberto por cima de outra janela
+  useEscape(onClose, !nested);
 
   // mantém o menu dentro da tela
   useLayoutEffect(() => {
@@ -97,7 +100,6 @@ function MenuPanel({ x, y, items, title, onClose, nested = false }: { x: number;
     };
     const key = (e: KeyboardEvent) => {
       const list = items.map((it, i) => ({ it, i })).filter(({ it }) => it !== 'sep' && !it.disabled);
-      if (e.key === 'Escape') return onClose();
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const idx = list.findIndex((l) => l.i === active);

@@ -359,19 +359,6 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   const api = useNotebook(viewer.id);
   const entriesApi = useEntries(viewer.id);
 
-  // Preview: converte de uma vez todas as fichas de personagem antigas (texto)
-  const swept = useRef(false);
-  useEffect(() => {
-    if (swept.current || api.loading || !NOTEBOOK_FEATURES.characterSheet) return;
-    swept.current = true;
-    const ids = Object.values(api.items)
-      .filter((i) => i.template === 'character' && !i.archived_at)
-      .map((i) => i.id);
-    void (async () => {
-      for (const id of ids) await convertCharacterItem(api, id);
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api.loading]);
   const [tabs, setTabs] = useState<string[]>([]);
   const [tabMenu, setTabMenu] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -582,11 +569,26 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   // nota ativa foi para a lixeira/apagada: mostra o início
   const shown: MainView = view === 'note' && !active ? 'home' : view;
 
-  // carrega conteúdo completo da nota ativa
+  // carrega conteúdo completo da nota ativa (sem cópia no aparelho e sem rede: avisa em vez de girar para sempre)
+  const [unavailable, setUnavailable] = useState<string | null>(null);
   useEffect(() => {
-    if (activeId && api.items[activeId] && !api.items[activeId]._full) void api.loadFull(activeId);
+    if (!activeId || !api.items[activeId] || api.items[activeId]._full) return;
+    let alive = true;
+    void api.loadFull(activeId).then((full) => {
+      if (alive && !full) setUnavailable(activeId);
+    });
+    return () => {
+      alive = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, api.items[activeId || '']?._full]);
+  }, [activeId, api.items[activeId || '']?._full, api.saveState === 'offline']);
+  // ficha de personagem antiga (texto) vira a ficha interativa ao ser aberta (nunca sem abrir)
+  const activeFull = !!(activeId && api.items[activeId]?._full);
+  useEffect(() => {
+    if (!activeId || !activeFull || !NOTEBOOK_FEATURES.characterSheet) return;
+    if (api.items[activeId]?.template === 'character') void convertCharacterItem(api, activeId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId, activeFull]);
 
   // recarregar editor (ex.: versão restaurada)
   useEffect(() => {
@@ -774,13 +776,16 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
+        // uma janela, menu ou confirmar aberto fecha primeiro; o modo foco fica
+        if (document.querySelector('.nb-ctx, .nb-modal-back, [role="dialog"], [data-feedback-dialog]')) return;
         setImmersive((v) => (v ? false : v));
         return;
       }
       const mod = e.ctrlKey || e.metaKey;
       // Ctrl+N e Ctrl+W são do navegador (nova janela, fechar aba): Alt+N e Alt+W fazem o mesmo aqui
       // fora do texto apenas: dentro de um campo, Alt/Option+N é o til (ã, õ) no Mac
-      const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]');
+      // (a grade da planilha aceita digitar direto numa célula só selecionada)
+      const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""], .nb-sh-grid, [role="grid"]');
       if (e.altKey && !mod && !e.shiftKey && !typing && (e.code === 'KeyN' || e.code === 'KeyW')) {
         e.preventDefault();
         if (e.code === 'KeyN') void newInContext();
@@ -1640,7 +1645,13 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
 
             {shown === 'note' && active && !active._full && (
               <div className="absolute inset-0 grid place-items-center">
-                <Loader2 className="w-6 h-6 animate-spin text-[var(--nb-ink-3)]" />
+                {unavailable === active.id ? (
+                  <p className="max-w-xs text-center text-sm text-[var(--nb-ink-3)]">
+                    Esta nota ainda não foi guardada neste aparelho. Ela abre quando a conexão voltar.
+                  </p>
+                ) : (
+                  <Loader2 className="w-6 h-6 animate-spin text-[var(--nb-ink-3)]" />
+                )}
               </div>
             )}
 

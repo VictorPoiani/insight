@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Columns2, CornerDownLeft, Hash, Plus, Search, TerminalSquare } from 'lucide-react';
 import type { NotebookItem } from '@/lib/notebook/types';
+import { useEscape } from '@/lib/ui/useEscape';
 import type { NotebookApi } from '@/lib/notebook/useNotebook';
 import { entryLook, type NotebookEntry } from '@/lib/notebook/entries';
 import { fuzzyScore } from '../Pickers';
@@ -90,6 +91,8 @@ export function CommandPalette({
   const [q, setQ] = useState(initialMode ? `${initialMode} ` : '');
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  // Esc pela pilha comum: fecha só a paleta, mesmo aberta por cima da Lixeira
+  useEscape(onClose);
   const heads = useMemo(() => headings(), [headings]);
 
   const mode: PaletteMode = PREFIX[q[0]] ?? '';
@@ -238,7 +241,6 @@ export function CommandPalette({
               if (e.key === 'ArrowDown') (e.preventDefault(), setSel((s) => Math.min(rows.length - 1, s + 1)));
               else if (e.key === 'ArrowUp') (e.preventDefault(), setSel((s) => Math.max(0, s - 1)));
               else if (e.key === 'Enter') (e.preventDefault(), choose(sel, e.shiftKey || e.ctrlKey || e.metaKey));
-              else if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), onClose());
               else if (e.key === 'Backspace' && mode && q.length <= 2 && !term) (e.preventDefault(), setQ(''));
             }}
             placeholder={placeholder}

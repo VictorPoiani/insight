@@ -50,8 +50,11 @@ export function useEntries(profileId: string | null) {
       for (const q of await queuedWrites(profileId).catch(() => [])) {
         if (q.table !== 'notebook_entries' || !q.row) continue;
         const row = q.row as Partial<NotebookEntry> & { deleted_at?: string | null };
-        if (q.op === 'insert' && !map[q.id]) map[q.id] = row as NotebookEntry;
-        else if (q.op === 'update' && map[q.id]) {
+        // (a criação na fila também carrega as edições feitas depois dela)
+        if (q.op === 'insert' || q.op === 'upsert') {
+          if (row.deleted_at) delete map[q.id];
+          else map[q.id] = { ...(map[q.id] || {}), ...row } as NotebookEntry;
+        } else if (q.op === 'update' && map[q.id]) {
           if (row.deleted_at) delete map[q.id];
           else map[q.id] = { ...map[q.id], ...row };
         }

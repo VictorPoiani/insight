@@ -112,6 +112,8 @@ export function QuickCapture() {
       }
     }
     try {
+      // sem rede e já sabendo de quem é: direto para a fila, sem esperar a rede falhar
+      if (cache?.profileId && navigator.onLine === false) throw new Error('Failed to fetch (offline)');
       // perfil e acesso (guardados para funcionar sem rede da próxima vez)
       if (!cache?.profileId || navigator.onLine) {
         const [{ data: pid, error }, { data: allowed }] = await Promise.all([supabase.rpc('current_profile_id'), supabase.rpc('notebook_has_access')]);
@@ -149,6 +151,7 @@ export function QuickCapture() {
         }
         await enqueueWrite(cache.profileId, { table: 'notebook_items', op: 'insert', id, row: { id, profile_id: cache.profileId, parent_id: cache.inboxId, kind: 'note', template: 'markdown', title, content, position: Date.now() % 1_000_000_000 } });
         setState('queued');
+        window.dispatchEvent(new CustomEvent(QUICK_CAPTURED_EVENT, { detail: { id } }));
       } else {
         setState('idle');
         notify('Não foi possível guardar a ideia agora.');

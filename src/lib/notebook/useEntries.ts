@@ -3,7 +3,7 @@
 import { notify } from '@/lib/ui/feedback';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { idbGet, idbPut, isNetworkError, writeOrQueue } from './localStore';
+import { idbGet, idbPut, isNetworkError, queuedWrites, writeOrQueue } from './localStore';
 import type { EntryCategory, EntryKind, EntryLink, EntryRel, NotebookEntry } from './entries';
 
 const COLS = 'id, profile_id, project_id, kind, title, summary, target_id, aliases, category, image_url, codex_category_id, is_secret, is_public, created_at, updated_at';
@@ -44,9 +44,19 @@ export function useEntries(profileId: string | null) {
         data = cached?.data || [];
         rel = cached?.rel || [];
       }
-      if (!alive) return;
       const map: Record<string, NotebookEntry> = {};
       for (const e of (data || []) as NotebookEntry[]) map[e.id] = e;
+      // o que ainda está na fila (feito sem rede ou ao fechar a aba) vale por cima
+      for (const q of await queuedWrites(profileId).catch(() => [])) {
+        if (q.table !== 'notebook_entries' || !q.row) continue;
+        const row = q.row as Partial<NotebookEntry> & { deleted_at?: string | null };
+        if (q.op === 'insert' && !map[q.id]) map[q.id] = row as NotebookEntry;
+        else if (q.op === 'update' && map[q.id]) {
+          if (row.deleted_at) delete map[q.id];
+          else map[q.id] = { ...map[q.id], ...row };
+        }
+      }
+      if (!alive) return;
       // relações com verbetes na lixeira ficam escondidas (voltam ao restaurar)
       setLinks(((rel || []) as EntryLink[]).filter((l) => map[l.from_id] && map[l.to_id]));
       setEntries(map);

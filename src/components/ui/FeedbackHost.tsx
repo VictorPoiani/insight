@@ -103,12 +103,16 @@ function DialogView({ req, onDone }: { req: Dialog; onDone: () => void }) {
       } else okRef.current?.focus();
     }, 30);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') finish(false);
+      if (e.key !== 'Escape') return;
+      // fecha só este diálogo: nada por trás (modal, modo foco) recebe o Esc
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      finish(false);
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     return () => {
       clearTimeout(t);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -121,6 +125,7 @@ function DialogView({ req, onDone }: { req: Dialog; onDone: () => void }) {
       className="fixed inset-0 z-[210] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4"
       onClick={() => finish(false)}
       role="dialog"
+      data-feedback-dialog=""
       aria-modal="true"
       aria-label={title || opts?.message}
     >

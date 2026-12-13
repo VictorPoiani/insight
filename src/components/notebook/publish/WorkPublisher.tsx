@@ -33,8 +33,13 @@ import { itemIcon } from '../FileExplorer';
 
 export const PUBLISH_WORK_EVENT = 'insight-notebook-publish-work';
 /** abre o "Publicar obra" de um livro/projeto (opcionalmente com uma parte em destaque) */
-export const openWorkPublisher = (sourceId: string, focus?: string) =>
+export const openWorkPublisher = (sourceId: string, focus?: string) => {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    notify('Sem conexão: publicar a obra precisa de internet. Seus capítulos estão salvos neste aparelho.');
+    return;
+  }
   window.dispatchEvent(new CustomEvent(PUBLISH_WORK_EVENT, { detail: { sourceId, focus } }));
+};
 
 type Meta = { title: string; kind: WorkKind; synopsis: string; genre: string; status: WorkStatus; cover_url: string | null; cover_color: string | null; to_feed: boolean; is_public: boolean };
 

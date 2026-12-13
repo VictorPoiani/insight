@@ -116,6 +116,38 @@ export async function enqueueWrite(profileId: string, w: Omit<QueuedWrite, 'ts'>
   notifyPending();
 }
 
+/**
+ * Gravação síncrona para o fechar/recarregar da aba: o IndexedDB pode não
+ * terminar a tempo, o localStorage termina. Vai para a fila na próxima abertura.
+ */
+const SPILL = 'insight-nb-spill';
+export function spillWrite(profileId: string, w: Omit<QueuedWrite, 'ts'>) {
+  try {
+    const list = JSON.parse(localStorage.getItem(SPILL) || '[]') as { p: string; w: QueuedWrite }[];
+    list.push({ p: profileId, w: { ...w, ts: Date.now() + Math.random() } });
+    localStorage.setItem(SPILL, JSON.stringify(list));
+  } catch {
+    /* sem armazenamento: segue só com a tentativa normal */
+  }
+}
+export async function absorbSpill() {
+  let list: { p: string; w: QueuedWrite }[] = [];
+  try {
+    list = JSON.parse(localStorage.getItem(SPILL) || '[]');
+    localStorage.removeItem(SPILL);
+  } catch {
+    return;
+  }
+  if (!list.length) return;
+  for (const { p, w } of list) await idbPut('outbox', qKey(p, w), w);
+  notifyPending();
+}
+/** Escritas na fila (na ordem), já com o que foi salvo no fechar da aba. */
+export async function queuedWrites(profileId: string): Promise<QueuedWrite[]> {
+  await absorbSpill();
+  return (await idbAll<QueuedWrite>('outbox', `${profileId}:q:`)).map(([, v]) => v).sort((a, b) => a.ts - b.ts);
+}
+
 type Client = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 let draining = false;
@@ -123,6 +155,7 @@ let draining = false;
 export async function drainQueue(profileId: string, supabase: Client): Promise<number> {
   if (draining) return 0;
   draining = true;
+  await absorbSpill().catch(() => undefined);
   let sent = 0;
   try {
     const list = await idbAll<QueuedWrite>('outbox', `${profileId}:q:`);
@@ -153,6 +186,7 @@ export async function drainQueue(profileId: string, supabase: Client): Promise<n
 
 /** Quantas escritas esperam a rede (para o indicador). */
 export async function pendingCount(profileId: string): Promise<number> {
+  await absorbSpill().catch(() => undefined);
   return (await idbAll('outbox', `${profileId}:`)).length;
 }
 
@@ -170,6 +204,11 @@ export function notifyPending() {
  * mostra a mudança). Só recusas reais do servidor voltam como erro.
  */
 export async function writeOrQueue(supabase: Client, profileId: string | null, w: Omit<QueuedWrite, 'ts'>): Promise<{ error: { message: string } | null; queued: boolean }> {
+  // sem rede: direto para a fila (não espera a tentativa falhar)
+  if (profileId && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    await enqueueWrite(profileId, w);
+    return { error: null, queued: true };
+  }
   const q = supabase.from(w.table);
   let res: { error: { message: string } | null } | null = null;
   try {

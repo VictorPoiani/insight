@@ -779,7 +779,9 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
       }
       const mod = e.ctrlKey || e.metaKey;
       // Ctrl+N e Ctrl+W são do navegador (nova janela, fechar aba): Alt+N e Alt+W fazem o mesmo aqui
-      if (e.altKey && !mod && !e.shiftKey && (e.code === 'KeyN' || e.code === 'KeyW')) {
+      // fora do texto apenas: dentro de um campo, Alt/Option+N é o til (ã, õ) no Mac
+      const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]');
+      if (e.altKey && !mod && !e.shiftKey && !typing && (e.code === 'KeyN' || e.code === 'KeyW')) {
         e.preventDefault();
         if (e.code === 'KeyN') void newInContext();
         else if (activeId && view === 'note') closeTab(activeId);
@@ -834,6 +836,8 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   // ------------------------------------------------------------ publicar
   const startPublish = useCallback(
     async (item: NotebookItem) => {
+      // vale para nota, capítulo, livro e página em blocos
+      if (navigator.onLine === false) return void notify('Sem conexão: publicar precisa de internet. Sua nota está salva neste aparelho.');
       await api.flushAll();
       const full = item._full ? item : await api.loadFull(item.id);
       if (!full) return;
@@ -846,7 +850,6 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
       }
       // montado no SERVIDOR: segredos do autor, verbetes não públicos e pendências saem lá
       let pub: { publicationId: string; title: string; html: string; entries: Record<string, NotebookEntry> } | null = null;
-      if (navigator.onLine === false) return void notify('Sem conexão: publicar precisa de internet. Sua nota está salva neste aparelho.');
       try {
         const r = await fetch('/api/notebook/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemId: full.id, mode: 'prepare' }) });
         const d = await r.json().catch(() => ({}));
@@ -2446,8 +2449,8 @@ function HomeView({
           <div className="grid sm:grid-cols-2 gap-x-8 gap-y-2 text-[13px] text-[var(--nb-ink-2)]">
             {[
               ['Ctrl O', 'abrir rápido / criar'],
-              ['Alt N', 'nova nota'],
-              ['Alt W', 'fechar aba'],
+              ['Alt N', 'nova nota (fora do texto)'],
+              ['Alt W', 'fechar aba (fora do texto)'],
               ['Ctrl Shift F', 'buscar no texto'],
               ['Ctrl G', 'grafo (no canvas: agrupar)'],
               ['Ctrl E', 'leitura no Markdown · código no Visual'],

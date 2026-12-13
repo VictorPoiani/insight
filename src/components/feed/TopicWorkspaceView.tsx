@@ -123,6 +123,7 @@ export function TopicWorkspaceView({
     const onOnline = () => {
       const pendingData = unsaved.current;
       if (pendingData) void persistWorkspace(pendingData);
+      else setSavingStatus((st) => (st === 'offline' ? 'idle' : st));
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
@@ -169,19 +170,24 @@ export function TopicWorkspaceView({
     onWorkspaceUpdated?.(nextData);
     if (!isAdmin) return;
 
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+    // no Sonnet quem salva é o próprio notebook (com fila offline): sempre repassa
+    if (persistOverride) {
+      setSavingStatus(offline ? 'offline' : 'saving');
+      await persistOverride(nextData);
+      if (offline) return;
+      setSavingStatus('saved');
+      setTimeout(() => setSavingStatus('idle'), 1800);
+      return;
+    }
+
+    if (offline) {
       unsaved.current = nextData;
       setSavingStatus('offline');
       return;
     }
     setSavingStatus('saving');
-
-    if (persistOverride) {
-      await persistOverride(nextData);
-      setSavingStatus('saved');
-      setTimeout(() => setSavingStatus('idle'), 1800);
-      return;
-    }
 
     const updatedBlocks = Array.isArray(descriptionBlocks)
       ? descriptionBlocks.map((b, idx) =>

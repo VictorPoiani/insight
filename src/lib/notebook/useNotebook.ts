@@ -4,7 +4,7 @@ import { extractEntryRefs } from './entries';
 import { extractSourceRefs } from './sources';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { drainQueue, idbAll, idbDel, idbGet, idbPut, isNetworkError, onPendingChange, pendingCount } from './localStore';
+import { drainQueue, idbAll, idbDel, idbGet, idbPut, isNetworkError, onPendingChange, pendingCount, queuedWrites } from './localStore';
 import type { PostBlock } from '@/types/database';
 import { countWords, extractLinks, extractTags, htmlToText } from './markdown';
 import { getTemplate } from './templates';
@@ -149,18 +149,18 @@ export function useNotebook(profileId: string | null) {
       ? { data: null, error: { message: 'Failed to fetch (offline)' } }
       : await supabase.from('notebook_items').select(NOTEBOOK_META_COLUMNS).eq('profile_id', profileId).order('position', { ascending: true }).limit(5000);
     let rows = (data || []) as unknown as NotebookItem[];
+    let noCache = false;
     if (err) {
       // sem rede: abre com a última lista guardada no aparelho
       const cached = isNetworkError(err) ? await idbGet<NotebookItem[]>('docs', META_KEY(profileId)) : undefined;
-      if (!cached) {
-        if (isNetworkError(err)) {
-          setOfflineEmpty(true);
-          setSaveState('offline');
-        } else setError(err.message);
+      if (!cached && !isNetworkError(err)) {
+        setError(err.message);
         setLoading(false);
         return;
       }
-      rows = cached;
+      // sem lista guardada: abre só com o que foi criado neste aparelho (e avisa)
+      noCache = !cached;
+      rows = cached || [];
       setSaveState('offline');
     } else void idbPut('docs', META_KEY(profileId), rows);
     const next: Record<string, NotebookItem> = {};
@@ -180,6 +180,16 @@ export function useNotebook(profileId: string | null) {
       }
       if (next[id]) next[id] = { ...next[id], ...metaOf(v.patch) };
     }
+    // criações na fila (ex.: captura rápida sem rede) também aparecem na lista
+    for (const q of await queuedWrites(profileId).catch(() => [])) {
+      if (q.table !== 'notebook_items' || q.op !== 'insert' || next[q.id] || !q.row) continue;
+      const r = q.row as Partial<NotebookItem>;
+      next[q.id] = {
+        parent_id: null, icon: null, color: null, pinned: false, is_template: false, archived_at: null, links: [], tags: [], word_count: 0,
+        created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+        ...r, id: q.id, profile_id: profileId, content: '', blocks: null, data: {} as NotebookItemData, _full: false,
+      } as NotebookItem;
+    }
     for (const [id, p] of pending.current) if (next[id]) next[id] = { ...next[id], ...metaOf(p) };
     // mantém o que já estava aberto/carregado
     for (const [id, cur] of Object.entries(itemsRef.current)) {
@@ -187,7 +197,7 @@ export function useNotebook(profileId: string | null) {
     }
     setItems(next);
     setError(null);
-    setOfflineEmpty(false);
+    setOfflineEmpty(noCache);
     setLoading(false);
   }, [profileId, supabase]);
 
@@ -198,7 +208,8 @@ export function useNotebook(profileId: string | null) {
   // retrato leve da lista no aparelho, sempre atualizado: abrir sem rede mostra
   // o estado mais recente, não o da última vez que a lista veio do servidor
   useEffect(() => {
-    if (!profileId || loading) return;
+    // sem a lista do servidor, um retrato parcial esconderia as outras notas na próxima abertura
+    if (!profileId || loading || offlineEmpty) return;
     const t = setTimeout(() => {
       const rows = Object.values(itemsRef.current).map((it) => {
         const { content: _c, blocks: _b, data: _d, _full: _f, ...meta } = it;
@@ -208,7 +219,7 @@ export function useNotebook(profileId: string | null) {
       if (rows.length) void idbPut('docs', META_KEY(profileId), rows);
     }, 1500);
     return () => clearTimeout(t);
-  }, [items, loading, profileId]);
+  }, [items, loading, profileId, offlineEmpty]);
 
   // reenvia alterações que ficaram só no aparelho (aba fechada / sem rede)
   useEffect(() => {
@@ -428,6 +439,14 @@ export function useNotebook(profileId: string | null) {
   const update = useCallback(
     (id: string, patch: Patch, opts: { debounce?: number } = {}) => {
       const before = itemsRef.current[id];
+      // nada mudou de verdade (ex.: editor normalizando ao abrir): não marca alteração
+      if (before && !pending.current.has(id)) {
+        const same = (Object.keys(patch) as (keyof Patch)[]).every((k) => {
+          if ((k === 'content' || k === 'blocks' || k === 'data') && !before._full) return false;
+          return JSON.stringify(before[k as keyof NotebookItem] ?? null) === JSON.stringify(patch[k] ?? null);
+        });
+        if (same) return;
+      }
       if (!pending.current.has(id) && before?.version != null) baseVersion.current.set(id, before.version);
       setItems((prev) => {
         const cur = prev[id];
@@ -656,21 +675,28 @@ export function useNotebook(profileId: string | null) {
   const destroy = useCallback(
     async (id: string) => {
       const ids = [id, ...descendants(id)];
+      // criada sem rede e nunca enviada: some só daqui
+      const localOnly = inserts.current.has(id);
+      if (!localOnly) {
+        // primeiro o servidor; só depois apaga a cópia local (sem rede, nada é tocado)
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setError('Sem conexão: apagar de vez precisa de internet. A nota continua na lixeira.');
+          return false;
+        }
+        const { error: err } = await supabase.from('notebook_items').delete().eq('id', id);
+        if (err) {
+          setError(isNetworkError(err) ? 'Sem conexão: apagar de vez precisa de internet. A nota continua na lixeira.' : err.message);
+          return false;
+        }
+      }
       ids.forEach((k) => {
         pending.current.delete(k);
+        inserts.current.delete(k);
         if (profileId) {
           void idbDel('outbox', OUT_KEY(profileId, k));
           void idbDel('docs', DOC_KEY(profileId, k));
         }
       });
-      // criada sem rede e nunca enviada: some só daqui
-      const localOnly = inserts.current.has(id);
-      ids.forEach((k) => inserts.current.delete(k));
-      const { error: err } = localOnly ? { error: null } : await supabase.from('notebook_items').delete().eq('id', id);
-      if (err) {
-        setError(isNetworkError(err) ? 'Sem conexão: apagar de vez precisa de internet. A nota continua na lixeira.' : err.message);
-        return false;
-      }
       setItems((prev) => {
         const next = { ...prev };
         ids.forEach((k) => delete next[k]);

@@ -7,6 +7,7 @@ import type { NotebookItem } from '@/lib/notebook/types';
 import { codexData, type CodexCategory, type CodexData, type CodexValue } from '@/lib/notebook/codex';
 import type { NotebookEntry } from '@/lib/notebook/entries';
 import { useWorld } from './WorldContext';
+import { spillWrite } from '@/lib/notebook/localStore';
 import { Infobox } from './Infobox';
 import { TemplateGuide } from './Templates';
 import { EntryAppearances } from '../entries/MentionContext';
@@ -80,10 +81,16 @@ export function CodexArticle({
       timer.current = null;
       const p = pending.current;
       pending.current = {};
+      // cópia síncrona: a aba pode morrer antes da rede ou do IndexedDB
+      if (entry.profile_id) spillWrite(entry.profile_id, { table: 'notebook_entries', op: 'update', id: entry.id, row: p });
       void w.entriesApi.update(entry.id, p);
     };
-    window.addEventListener('pagehide', now);
-    return () => window.removeEventListener('pagehide', now);
+    window.addEventListener('beforeunload', now, true);
+    window.addEventListener('pagehide', now, true);
+    return () => {
+      window.removeEventListener('beforeunload', now, true);
+      window.removeEventListener('pagehide', now, true);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entry.id]);
 

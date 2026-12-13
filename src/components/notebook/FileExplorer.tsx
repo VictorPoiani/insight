@@ -61,7 +61,6 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState<{ id: string | null; x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // o menu vive fora da barra lateral: fecha com clique em qualquer lugar fora dele, Esc ou rolagem
   useEffect(() => {
     if (!menu) return;
@@ -205,24 +204,16 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
           onDragLeave={() => setDrop((d) => (d?.id === item.id ? null : d))}
           onDrop={(e) => onDrop(e, item)}
           onClick={(e) => {
-            // duplo clique renomeia: o clique simples espera um instante para não abrir a nota junto
+            // o segundo clique de um duplo clique não abre de novo nem fecha a pasta
             if (e.detail > 1) return;
-            if (clickTimer.current) clearTimeout(clickTimer.current);
-            clickTimer.current = setTimeout(() => {
-              clickTimer.current = null;
-              if (isFolder && item.template === 'folder' && item.parent_id) setOpen((o) => ({ ...o, [item.id]: !isOpen }));
-              else {
-                onOpen(item.id);
-                if (isFolder) setOpen((o) => ({ ...o, [item.id]: true }));
-                onClose?.();
-              }
-            }, 220);
+            if (isFolder && item.template === 'folder' && item.parent_id) setOpen((o) => ({ ...o, [item.id]: !isOpen }));
+            else {
+              onOpen(item.id);
+              if (isFolder) setOpen((o) => ({ ...o, [item.id]: true }));
+              onClose?.();
+            }
           }}
-          onDoubleClick={() => {
-            if (clickTimer.current) clearTimeout(clickTimer.current);
-            clickTimer.current = null;
-            setRenaming(item.id);
-          }}
+          onDoubleClick={() => setRenaming(item.id)}
           onContextMenu={(e) => {
             e.preventDefault();
             setMenu({ id: item.id, x: e.clientX, y: e.clientY });
@@ -390,6 +381,11 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
                 ))}
                 <div className="mx-2 my-2 border-t border-[var(--nb-line)]" />
               </div>
+            )}
+            {live.length > 0 && api.offlineEmpty && (
+              <p className="mx-2 mb-2 px-2.5 py-2 rounded-lg bg-[var(--nb-pane)] border border-[var(--nb-line)] text-[11px] leading-snug text-[var(--nb-ink-3)]">
+                <b className="text-[var(--nb-ink-2)]">Sem conexão.</b> Aqui só aparece o que foi criado neste aparelho; as outras notas voltam quando a internet voltar.
+              </p>
             )}
             {(children.get(null) || []).map((i) => renderRow(i, 0))}
             {!live.length && !api.loading && api.offlineEmpty && (

@@ -329,6 +329,10 @@ const TaskToggle = Extension.create({
 });
 
 // ------------------------------------------------------------------ componente
+// cursor de um editor recarregado (texto vindo de outra aba): o editor novo volta
+// ao mesmo ponto, com foco, para a próxima tecla não se perder
+const keepCaret = new Map<string, { from: number; to: number; at: number }>();
+
 export function RichNoteEditor({ item, titles, titleExists, onChange, onOpenLink, onTag, onAsset, role, level, jumpTo, variant }: RichNoteEditorProps) {
   const citeTools = useContext(CitationContext);
   const citeRef = useRef(citeTools);
@@ -514,12 +518,44 @@ export function RichNoteEditor({ item, titles, titleExists, onChange, onOpenLink
 
   // salva ao sair (só se houver edição pendente: recarregar o editor depois de
   // uma restauração/marcação não pode regravar o texto antigo)
+  const idRef = useRef(item.id);
+  idRef.current = item.id;
+  // pedido de recarregar esta nota: guarda o cursor se o editor estava em uso
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<string | undefined>).detail;
+      if (id && id !== idRef.current) return;
+      const ed = editorRef.current;
+      try {
+        if (ed && !ed.isDestroyed && ed.view.hasFocus()) {
+          const { from, to } = ed.state.selection;
+          keepCaret.set(idRef.current, { from, to, at: Date.now() });
+        }
+      } catch {}
+    };
+    window.addEventListener('insight-notebook-reload', on, true);
+    return () => window.removeEventListener('insight-notebook-reload', on, true);
+  }, []);
   useEffect(
     () => () => {
       if (saveTimer.current) flush();
     },
     [flush]
   );
+  useEffect(() => {
+    if (!editor) return;
+    const c = keepCaret.get(item.id);
+    keepCaret.delete(item.id);
+    if (!c || Date.now() - c.at > 2000) return;
+    const max = editor.state.doc.content.size;
+    const clamp = (n: number) => Math.max(1, Math.min(n, max - 1));
+    try {
+      editor.chain().focus().setTextSelection({ from: clamp(c.from), to: clamp(c.to) }).run();
+    } catch {
+      editor.commands.focus('end');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
   // fechar/recarregar a aba ou trocar de app: entrega já o que ainda está no
   // intervalo de 350 ms. Em captura, para rodar antes do "salva antes de sair"
   // do useNotebook (que só enxerga o que já foi entregue).

@@ -381,7 +381,9 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   const [entryReq, setEntryReq] = useState<{ text: string; resolve: (v: { id: string; kind: EntryKind } | null) => void } | null>(null);
   const [searchSeed, setSearchSeed] = useState<string | undefined>();
   const [jump, setJump] = useState<{ line: number; at: number } | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [reloadAll, setReloadAll] = useState(0);
+  const [reloadIds, setReloadIds] = useState<Record<string, number>>({});
+  const rk = (id: string) => `${reloadAll}.${reloadIds[id] || 0}`;
   const [menuOpen, setMenuOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
   const [palette, setPalette] = useState<{ mode: PaletteMode; aside: boolean } | null>(null);
@@ -592,7 +594,12 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
 
   // recarregar editor (ex.: versão restaurada)
   useEffect(() => {
-    const on = () => setReloadKey((k) => k + 1);
+    // só a nota que mudou é recarregada (gravar outra nota não pode tirar o foco desta)
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<string | undefined>).detail;
+      if (typeof id === 'string' && id) setReloadIds((m) => ({ ...m, [id]: (m[id] || 0) + 1 }));
+      else setReloadAll((k) => k + 1);
+    };
     window.addEventListener('insight-notebook-reload', on);
     return () => window.removeEventListener('insight-notebook-reload', on);
   }, []);
@@ -767,7 +774,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
         const content = full.content.replace(re, `$1${nextTitle}`);
         if (content !== full.content) api.update(r.id, { content });
       }
-      if (refs.length) setReloadKey((k) => k + 1);
+      if (refs.length) setReloadIds((m) => { const n = { ...m }; for (const r of refs) n[r.id] = (n[r.id] || 0) + 1; return n; });
     },
     [api]
   );
@@ -1054,12 +1061,12 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   }, [split, activeId, open]);
   const renderSplitItem = (it: NotebookItem) => {
     if (it.template === 'canvas')
-      return <CanvasStudio key={`split-${it.id}-${reloadKey}`} item={it} api={api} path={[]} onOpen={open} onRename={(t) => void rename(it.id, t)} role={viewer.role} level={viewer.contributor_level} entriesApi={entriesApi} onOpenEntry={readMore} />;
-    if (it.template === 'sheet') return <SheetStudio key={`split-${it.id}-${reloadKey}`} item={it} api={api} onRename={(t) => void rename(it.id, t)} />;
+      return <CanvasStudio key={`split-${it.id}-${rk(it.id)}`} item={it} api={api} path={[]} onOpen={open} onRename={(t) => void rename(it.id, t)} role={viewer.role} level={viewer.contributor_level} entriesApi={entriesApi} onOpenEntry={readMore} />;
+    if (it.template === 'sheet') return <SheetStudio key={`split-${it.id}-${rk(it.id)}`} item={it} api={api} onRename={(t) => void rename(it.id, t)} />;
     if (it.template === 'map')
-      return <MapStudio key={`split-${it.id}-${reloadKey}`} item={it} api={api} path={[]} onOpen={open} onRename={(t) => void rename(it.id, t)} role={viewer.role} level={viewer.contributor_level} />;
+      return <MapStudio key={`split-${it.id}-${rk(it.id)}`} item={it} api={api} path={[]} onOpen={open} onRename={(t) => void rename(it.id, t)} role={viewer.role} level={viewer.contributor_level} />;
     if (it.template === 'mindmap' && NOTEBOOK_FEATURES.studio)
-      return <MindmapStudio key={`split-${it.id}-${reloadKey}`} item={it} api={api} entriesApi={entriesApi} path={[]} onOpen={open} onRename={(t) => void rename(it.id, t)} />;
+      return <MindmapStudio key={`split-${it.id}-${rk(it.id)}`} item={it} api={api} entriesApi={entriesApi} path={[]} onOpen={open} onRename={(t) => void rename(it.id, t)} />;
     if (it.template === 'book')
       return (
         <BookDashboard
@@ -1073,7 +1080,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
       );
     return (
       <NoteBody
-        key={`split-${it.id}-${reloadKey}`}
+        key={`split-${it.id}-${rk(it.id)}`}
         item={it}
         api={api}
         viewer={viewer}
@@ -1658,7 +1665,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
             {shown === 'note' && active?._full && active.template === 'chapter' && (
               <div className="absolute inset-0">
                 <WriterMode
-                  key={`${active.id}-${reloadKey}`}
+                  key={`${active.id}-${rk(active.id)}`}
                   item={active}
                   api={api}
                   book={book}
@@ -1674,12 +1681,12 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
             )}
 
             {shown === 'note' && active?._full && active.template === 'mindmap' && NOTEBOOK_FEATURES.studio && (
-              <MindmapStudio key={`${active.id}-${reloadKey}`} item={active} api={api} entriesApi={entriesApi} path={path} onOpen={open} onRename={(t) => void rename(active.id, t)} />
+              <MindmapStudio key={`${active.id}-${rk(active.id)}`} item={active} api={api} entriesApi={entriesApi} path={path} onOpen={open} onRename={(t) => void rename(active.id, t)} />
             )}
 
             {shown === 'note' && active?._full && active.template === 'map' && (
               <MapStudio
-                key={`${active.id}-${reloadKey}`}
+                key={`${active.id}-${rk(active.id)}`}
                 item={active}
                 api={api}
                 path={path}
@@ -1691,12 +1698,12 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
             )}
 
             {shown === 'note' && active?._full && active.template === 'sheet' && (
-              <SheetStudio key={`${active.id}-${reloadKey}`} item={active} api={api} onRename={(t) => void rename(active.id, t)} />
+              <SheetStudio key={`${active.id}-${rk(active.id)}`} item={active} api={api} onRename={(t) => void rename(active.id, t)} />
             )}
 
             {shown === 'note' && active?._full && active.template === 'canvas' && (
               <CanvasStudio
-                key={`${active.id}-${reloadKey}`}
+                key={`${active.id}-${rk(active.id)}`}
                 item={active}
                 api={api}
                 path={path}
@@ -1787,7 +1794,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                     </div>
 
                     {/* título */}
-                    {active.template !== 'codex' && active.template !== 'article' && <TitleInput key={`t-${active.id}-${reloadKey}`} item={active} onRename={(t) => void rename(active.id, t)} />}
+                    {active.template !== 'codex' && active.template !== 'article' && <TitleInput key={`t-${active.id}-${rk(active.id)}`} item={active} onRename={(t) => void rename(active.id, t)} />}
                     {active.published_post_id && (
                       <a href={`/post/${active.published_post_id}`} target="_blank" className="inline-flex items-center gap-1 mb-4 text-[11px] font-semibold text-purple-400 hover:underline">
                         <Sparkles className="w-3 h-3" /> publicado no Insight
@@ -1795,7 +1802,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                     )}
 
                     <NoteBody
-                      key={`${active.id}-${reloadKey}`}
+                      key={`${active.id}-${rk(active.id)}`}
                       item={active}
                       api={api}
                       viewer={viewer}

@@ -89,6 +89,17 @@ function snapOf(o: Record<string, unknown>): Snapshot | null {
   for (const f of SNAP_FIELDS) if (f in o) s[f] = o[f];
   return Object.keys(s).length ? (s as Snapshot) : null;
 }
+/** id fixo de uma revisão de conflito: duas abas que sobem a mesma versão gravam uma só */
+function conflictId(itemId: string, c: Snapshot): string {
+  const str = itemId + '|' + stable(c);
+  const h = (seed: number) => {
+    let a = seed >>> 0;
+    for (let i = 0; i < str.length; i++) a = (Math.imul(a ^ str.charCodeAt(i), 2654435761) + i) >>> 0;
+    return (a >>> 0).toString(16).padStart(8, '0');
+  };
+  const x = h(0x811c9dc5) + h(0x12345678) + h(0x9e3779b9) + h(0x7f4a7c15);
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-a${x.slice(17, 20)}-${x.slice(20, 32)}`;
+}
 const sameSnap = (a: Snapshot, b: Snapshot) => stable(a) === stable(b);
 /** só os campos de `a` que também estão em `like` */
 const pickSnap = (a: Snapshot, like: Snapshot): Snapshot => Object.fromEntries(Object.keys(like).filter((k) => k in a).map((k) => [k, a[k as keyof Snapshot]])) as Snapshot;
@@ -374,6 +385,8 @@ export function useNotebook(profileId: string | null) {
   /** versão do servidor sobre a qual a edição pendente foi feita */
   const baseVersion = useRef<Map<string, number>>(new Map());
 
+  /** texto que esta aba acabou de gravar (vai no aviso às outras abas) */
+  const lastSent = useRef<Map<string, Snapshot>>(new Map());
   const refreshPending = useCallback(async () => {
     if (!profileId) return;
     setPendingSync(await pendingCount(profileId));
@@ -417,7 +430,8 @@ export function useNotebook(profileId: string | null) {
           const expect = outTs.current.get(k) ?? null;
           outTs.current.delete(k);
           jobs.push(clearItem(profileId, k, expect));
-          outCh.current?.postMessage({ t: 'clear', id: k, ts: expect, version: knownVersion.current.get(k) ?? itemsRef.current[k]?.version ?? null, sent: sentSigs.current.get(k) || [] });
+          outCh.current?.postMessage({ t: 'clear', id: k, ts: expect, version: knownVersion.current.get(k) ?? itemsRef.current[k]?.version ?? null, sent: sentSigs.current.get(k) || [], snap: lastSent.current.get(k) || null });
+          lastSent.current.delete(k);
           sentSigs.current.delete(k);
         }
       }
@@ -461,7 +475,7 @@ export function useNotebook(profileId: string | null) {
     outCh.current = ch;
     type Msg =
       | { t: 'put'; id: string; v: OutboxValue }
-      | { t: 'clear'; id: string; ts: number | null; version: number | null; sent: Sig[] }
+      | { t: 'clear'; id: string; ts: number | null; version: number | null; sent: Sig[]; snap?: Snapshot | null }
       | { t: 'del'; id: string };
     const addSigs = (id: string, sigs: Sig[] | undefined) => {
       if (!sigs?.length) return;
@@ -503,7 +517,183 @@ export function useNotebook(profileId: string | null) {
           if (t) clearTimeout(t);
           timers.current.delete(id);
           if (m.version != null) setItems((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], version: m.version! } } : prev));
+          // a outra aba gravou por último: esta passa a mostrar o mesmo texto
+          const was = itemsRef.current[id];
+          const snap = m.snap;
+          if (!mine && snap && was?._full && (m.version == null || was.version == null || m.version >= was.version)) {
+            const diff = SNAP_FIELDS.some((f) => f in snap && stable(was[f]) !== stable(snap[f as keyof Snapshot]));
+            if (diff) {
+              const next = { ...was, ...snap, ...(m.version != null ? { version: m.version } : {}) } as NotebookItem;
+              Object.assign(next, deriveFields(next));
+              setItems((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], ...snap, ...deriveFields(next), ...(m.version != null ? { version: m.version } : {}) } } : prev));
+              cacheDoc(next);
+              adoptGuard.current.set(id, Date.now());
+              setTimeout(() => {
+                window.dispatchEvent(new CustomEvent('insight-notebook-reload', { detail: id }));
+                setTimeout(() => adoptGuard.current.delete(id), 400);
+              }, 30);
+            }
+          }
           if (!pending.current.size && !inflight.current.size) setSaveState((st) => (st === 'saving' || st === 'offline' ? 'saved' : st));
+          // a outra aba apaga do aparelho logo depois de avisar: conta de novo em seguida
+          void refreshPending();
+          setTimeout(() => void refreshPending(), 400);
+        } else if (m.version != null && pending.current.has(id)) {
+          // a versão em que a outra aba gravou é a base da edição daqui (não é conflito)
+          baseVersion.current.set(id, m.version);
+        }
+        return;
+      }
+      const v = m.v;
+      addSigs(id, v.sent);
+      const follows = !mine || (v.prev != null && outTs.current.get(id) === v.prev);
+      // editadas ao mesmo tempo: as duas abas escolhem a mesma versão (a mais recente)
+      // para mostrar; a outra vira revisão ao subir (nada se perde)
+      const mineSnap = snapOf({ ...(inflight.current.get(id) || {}), ...(pending.current.get(id) || {}) });
+      const theirs = snapOf(v.patch || {});
+      const theirsWins = !follows && v.ts > (outTs.current.get(id) ?? 0);
+      if (!follows && !theirsWins) {
+        const list = [...(conflicts.current.get(id) || [])];
+        let changed = false;
+        for (const c of [...(v.conflicts || []), theirs]) {
+          if (!c) continue;
+          if (mineSnap && sameSnap(c, { ...pickSnap(mineSnap, c) })) continue;
+          if (list.some((x) => sameSnap(x, c))) continue;
+          list.push(c);
+          changed = true;
+        }
+        if (changed) {
+          conflicts.current.set(id, list.slice(-10));
+          if (!pending.current.has(id)) pending.current.set(id, {});
+          void persistLocal(id);
+        }
+        return;
+      }
+      // adota o que a outra aba gravou
+      let nextConflicts = v.conflicts || [];
+      if (theirsWins) {
+        const list: Snapshot[] = [];
+        for (const c of [...(conflicts.current.get(id) || []), ...(v.conflicts || []), mineSnap]) {
+          if (!c) continue;
+          if (theirs && sameSnap(c, pickSnap(theirs, c))) continue;
+          if (list.some((x) => sameSnap(x, c))) continue;
+          list.push(c);
+        }
+        nextConflicts = list.slice(-10);
+      }
+      outTs.current.set(id, v.ts);
+      pending.current.set(id, theirsWins ? { ...(pending.current.get(id) || {}), ...v.patch } : { ...v.patch });
+      if (v.base != null) baseVersion.current.set(id, v.base);
+      if (nextConflicts.length) conflicts.current.set(id, nextConflicts);
+      else conflicts.current.delete(id);
+      if (v.insert) {
+        inserts.current.add(id);
+        if (v.doc) localDocs.current.set(id, { ...v.doc, _full: true });
+      }
+      if (inflight.current.has(id)) rerun.current.add(id);
+      const p = v.patch || {};
+      const touches = SNAP_FIELDS.some((f) => f in p);
+      const was = itemsRef.current[id];
+      const reloadEditor = !!was?._full && SNAP_FIELDS.some((f) => f in p && stable(was[f]) !== stable(p[f]));
+      setItems((prev) => {
+        const cur = prev[id] || (v.insert && v.doc ? ({ ...v.doc, _full: true } as NotebookItem) : undefined);
+        if (!cur) return prev;
+        const next = { ...cur, ...(cur._full ? p : metaOf(p)) } as NotebookItem;
+        if (cur._full && touches) Object.assign(next, deriveFields(next));
+        return { ...prev, [id]: next };
+      });
+      if (was?._full && touches) cacheDoc({ ...was, ...p } as NotebookItem);
+      // o editor aberto mostra o texto novo (sem isto, a próxima tecla gravaria o texto velho)
+      if (reloadEditor) {
+        adoptGuard.current.set(id, Date.now());
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('insight-notebook-reload', { detail: id }));
+          // o editor novo já mostra o texto adotado; o que vier depois é edição sobre ele
+          setTimeout(() => adoptGuard.current.delete(id), 400);
+        }, 30);
+      }
+      // a outra aba segue desta (mesmo texto + a versão daqui como revisão)
+      if (theirsWins) void persistLocal(id);
+      void refreshPending();
+    };
+    return () => {
+      ch.close();
+      channel.current = null;
+    };
+  }, [profileId]);
+
+  // várias abas: o outbox é um só, então cada aba avisa as outras do que gravou.
+  // Quem gravou depois de ver a última gravação desta aba vence; edições feitas
+  // ao mesmo tempo nas duas abas ficam as duas (a outra vira revisão ao subir).
+  useEffect(() => {
+    if (!profileId || typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel(`insight-notebook-out:${profileId}`);
+    outCh.current = ch;
+    type Msg =
+      | { t: 'put'; id: string; v: OutboxValue }
+      | { t: 'clear'; id: string; ts: number | null; version: number | null; sent: Sig[]; snap?: Snapshot | null }
+      | { t: 'del'; id: string };
+    const addSigs = (id: string, sigs: Sig[] | undefined) => {
+      if (!sigs?.length) return;
+      const cur = sentSigs.current.get(id) || [];
+      const all = [...cur];
+      for (const g of sigs) if (!all.some((x) => stable(x) === stable(g))) all.push(g);
+      sentSigs.current.set(id, all.slice(-6));
+    };
+    ch.onmessage = (ev: MessageEvent<Msg>) => {
+      const m = ev.data;
+      if (!m || !m.id || destroyed.current.has(m.id)) return;
+      const id = m.id;
+      const mine = pending.current.has(id) || inflight.current.has(id);
+      if (m.t === 'del') {
+        destroyed.current.add(id);
+        pending.current.delete(id);
+        inserts.current.delete(id);
+        localDocs.current.delete(id);
+        outTs.current.delete(id);
+        conflicts.current.delete(id);
+        setItems((prev) => {
+          if (!prev[id]) return prev;
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+        return;
+      }
+      if (m.t === 'clear') {
+        addSigs(id, m.sent);
+        // a outra aba mandou exatamente o que esta tinha: não há mais nada pendente aqui
+        if (!mine || (m.ts != null && outTs.current.get(id) === m.ts && !inflight.current.has(id))) {
+          pending.current.delete(id);
+          outTs.current.delete(id);
+          baseVersion.current.delete(id);
+          inserts.current.delete(id);
+          localDocs.current.delete(id);
+          const t = timers.current.get(id);
+          if (t) clearTimeout(t);
+          timers.current.delete(id);
+          if (m.version != null) setItems((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], version: m.version! } } : prev));
+          // a outra aba gravou por último: esta passa a mostrar o mesmo texto
+          const was = itemsRef.current[id];
+          const snap = m.snap;
+          if (!mine && snap && was?._full && (m.version == null || was.version == null || m.version >= was.version)) {
+            const diff = SNAP_FIELDS.some((f) => f in snap && stable(was[f]) !== stable(snap[f as keyof Snapshot]));
+            if (diff) {
+              const next = { ...was, ...snap, ...(m.version != null ? { version: m.version } : {}) } as NotebookItem;
+              Object.assign(next, deriveFields(next));
+              setItems((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], ...snap, ...deriveFields(next), ...(m.version != null ? { version: m.version } : {}) } } : prev));
+              cacheDoc(next);
+              adoptGuard.current.set(id, Date.now());
+              setTimeout(() => {
+                window.dispatchEvent(new CustomEvent('insight-notebook-reload', { detail: id }));
+                setTimeout(() => adoptGuard.current.delete(id), 400);
+              }, 30);
+            }
+          }
+          if (!pending.current.size && !inflight.current.size) setSaveState((st) => (st === 'saving' || st === 'offline' ? 'saved' : st));
+          // a outra aba apaga do aparelho logo depois de avisar: conta de novo em seguida
+          void refreshPending();
+          setTimeout(() => void refreshPending(), 400);
         } else if (m.version != null && pending.current.has(id)) {
           // a versão em que a outra aba gravou é a base da edição daqui (não é conflito)
           baseVersion.current.set(id, m.version);
@@ -541,7 +731,7 @@ export function useNotebook(profileId: string | null) {
         if (reloadEditor) {
           adoptGuard.current.set(id, Date.now());
           setTimeout(() => {
-            window.dispatchEvent(new Event('insight-notebook-reload'));
+            window.dispatchEvent(new CustomEvent('insight-notebook-reload', { detail: id }));
             // o editor novo já mostra o texto adotado; o que vier depois é edição sobre ele
             setTimeout(() => adoptGuard.current.delete(id), 400);
           }, 30);
@@ -730,6 +920,10 @@ export function useNotebook(profileId: string | null) {
       if (!pending.current.has(id)) baseVersion.current.delete(id);
       else if (data?.version != null) baseVersion.current.set(id, data.version);
       if (data?.version != null) knownVersion.current.set(id, data.version);
+      if (touchesContent) {
+        const sn = snapOf(row as Record<string, unknown>);
+        if (sn) lastSent.current.set(id, { ...(lastSent.current.get(id) || {}), ...sn });
+      }
       clearSaveErr();
       // nota fechada: a cópia guardada no aparelho também recebe o que subiu
       if (profileId && !itemsRef.current[id]?._full) void patchDoc(profileId, id, { ...row, ...(data || {}) });
@@ -779,6 +973,7 @@ export function useNotebook(profileId: string | null) {
       let r: { error: { message: string } | null };
       try {
         r = await supabase.from('notebook_revisions').insert({
+          id: conflictId(id, c),
           item_id: id,
           profile_id: profileId,
           title: full.title,
@@ -791,7 +986,8 @@ export function useNotebook(profileId: string | null) {
       } catch (e) {
         r = { error: { message: String((e as Error)?.message || e) } };
       }
-      if (r?.error) return true;
+      // já gravada (pela outra aba): conta como enviada
+      if (r?.error && !/23505|duplicate key/i.test(`${(r.error as { code?: string }).code || ''} ${r.error.message}`)) return true;
       const rest = (conflicts.current.get(id) || []).filter((x) => !sameSnap(x, c));
       if (rest.length) conflicts.current.set(id, rest);
       else conflicts.current.delete(id);

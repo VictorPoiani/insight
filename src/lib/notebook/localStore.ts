@@ -140,7 +140,7 @@ export async function enqueueWrite(profileId: string, w: Omit<QueuedWrite, 'ts'>
  *   q    → escrita da fila genérica (vira `${p}:q:…`, com o mesmo ts: absorver duas vezes não duplica)
  */
 type WalEntry =
-  | { k: 'item'; p: string; id: string; v: unknown; seq: number }
+  | { k: 'item'; p: string; id: string; v: unknown; seq: number; ts?: number }
   | { k: 'del'; p: string; id: string; seq: number }
   | { k: 'q'; p: string; w: QueuedWrite; seq: number };
 const WAL = 'insight-nb-wal:';
@@ -183,13 +183,33 @@ export function persistItem(profileId: string, id: string, v: unknown | null): P
   walPut(key, { k: 'item', p: profileId, id, v, seq });
   return idbPut('outbox', key, v).then(() => walDone(key, seq));
 }
-/** Tira a edição do outbox (já chegou ao servidor); a cópia da nota fica. */
-export function clearItem(profileId: string, id: string): Promise<void> {
+/** Aplica uma edição à cópia da nota guardada no aparelho (se houver cópia). */
+export async function patchDoc(profileId: string, id: string, patch: Record<string, unknown>): Promise<void> {
+  const k = `${profileId}:doc:${id}`;
+  const d = await idbGet<Record<string, unknown>>('docs', k);
+  if (d) await idbPut('docs', k, { ...d, ...patch });
+}
+/**
+ * Tira a edição do outbox (já chegou ao servidor); a cópia da nota fica.
+ * Com `expectTs`, só apaga se o outbox ainda for o que esta aba gravou
+ * (outra aba pode ter gravado uma edição mais nova por cima).
+ */
+export function clearItem(profileId: string, id: string, expectTs?: number | null): Promise<void> {
   const key = `${profileId}:item:${id}`;
   const seq = ++walSeq;
   // marca como "sem pendência" no diário para que um registro antigo não volte
-  walPut(key, { k: 'item', p: profileId, id, v: null, seq });
-  return idbDel('outbox', key).then(() => walDone(key, seq));
+  walPut(key, { k: 'item', p: profileId, id, v: null, seq, ts: expectTs ?? undefined });
+  return clearIf(key, expectTs).then(() => {
+    walDone(key, seq);
+    notifyPending(); // o contador do indicador só pode ler depois de apagado
+  });
+}
+async function clearIf(key: string, expectTs?: number | null) {
+  if (expectTs != null) {
+    const cur = await idbGet<{ ts?: number }>('outbox', key);
+    if (cur && cur.ts !== expectTs) return;
+  }
+  await idbDel('outbox', key);
 }
 
 /** Passa para o IndexedDB o que ficou no diário da última página. Roda uma vez. */
@@ -217,8 +237,13 @@ export function walReady(): Promise<void> {
       else if (e.k === 'del') {
         await idbDel('outbox', `${e.p}:item:${e.id}`);
         await idbDel('docs', `${e.p}:doc:${e.id}`);
-      } else if (e.v == null) await idbDel('outbox', `${e.p}:item:${e.id}`);
-      else await idbPut('outbox', `${e.p}:item:${e.id}`, e.v);
+      } else if (e.v == null) await clearIf(`${e.p}:item:${e.id}`, e.ts);
+      else {
+        await idbPut('outbox', `${e.p}:item:${e.id}`, e.v);
+        // a cópia da nota também recebe a edição (a gravação dela pode não ter chegado ao disco)
+        const patch = (e.v as { patch?: Record<string, unknown> }).patch;
+        if (patch && Object.keys(patch).length) await patchDoc(e.p, e.id, patch);
+      }
       // só sai do localStorage depois de gravado no IndexedDB
       try {
         if (k.startsWith(WAL)) {

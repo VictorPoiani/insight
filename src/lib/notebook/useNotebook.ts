@@ -4,7 +4,7 @@ import { extractEntryRefs } from './entries';
 import { extractSourceRefs } from './sources';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { clearItem, drainQueue, dropQueued, idbAll, idbGet, idbPut, isNetworkError, onPendingChange, pendingCount, persistItem, queuedWrites, walReady } from './localStore';
+import { clearItem, drainQueue, dropQueued, idbAll, idbGet, idbPut, isNetworkError, onPendingChange, patchDoc, pendingCount, persistItem, queuedWrites, walReady } from './localStore';
 import type { PostBlock } from '@/types/database';
 import { countWords, extractLinks, extractTags, htmlToText } from './markdown';
 import { getTemplate } from './templates';
@@ -40,7 +40,58 @@ interface OutboxValue {
   insert?: boolean;
   /** nota inteira (só das criadas sem rede): abre e sobe mesmo sem a cópia em docs */
   doc?: NotebookItem;
+  /** ts do registro sobre o qual este foi feito (várias abas: quem veio depois de quem) */
+  prev?: number | null;
+  /** versões de outra aba editadas ao mesmo tempo: viram revisão ao subir (nada se perde) */
+  conflicts?: Snapshot[];
+  /** assinaturas do que este aparelho já mandou (um envio que chegou não vira "conflito") */
+  sent?: Sig[];
 }
+type Snapshot = Partial<Pick<NotebookItem, 'title' | 'content' | 'blocks' | 'data'>>;
+type Sig = Partial<Record<'title' | 'content' | 'blocks' | 'data', string>>;
+const SNAP_FIELDS = ['title', 'content', 'blocks', 'data'] as const;
+
+/** JSON com chaves em ordem (o banco devolve jsonb com outra ordem) */
+function stable(v: unknown): string {
+  if (v === undefined || v === null) return 'null';
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
+  if (typeof v === 'object') {
+    return `{${Object.keys(v as object)
+      .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(v);
+}
+function hash(v: unknown): string {
+  const s = typeof v === 'string' ? v : stable(v);
+  let a = 5381;
+  let b = 52711;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = ((a << 5) + a + c) | 0;
+    b = ((b << 5) + b) ^ c;
+  }
+  return `${s.length}:${(a >>> 0).toString(36)}:${(b >>> 0).toString(36)}`;
+}
+function sigOf(o: Record<string, unknown>): Sig {
+  const sig: Sig = {};
+  for (const f of SNAP_FIELDS) if (f in o) sig[f] = hash(f === 'content' || f === 'title' ? (o[f] ?? '') : o[f]);
+  return sig;
+}
+function sigMatches(server: Record<string, unknown>, sig: Sig): boolean {
+  const keys = Object.keys(sig) as (keyof Sig)[];
+  return keys.length > 0 && keys.every((f) => hash(f === 'content' || f === 'title' ? (server[f] ?? '') : server[f]) === sig[f]);
+}
+function snapOf(o: Record<string, unknown>): Snapshot | null {
+  const s: Record<string, unknown> = {};
+  for (const f of SNAP_FIELDS) if (f in o) s[f] = o[f];
+  return Object.keys(s).length ? (s as Snapshot) : null;
+}
+const sameSnap = (a: Snapshot, b: Snapshot) => stable(a) === stable(b);
+/** só os campos de `a` que também estão em `like` */
+const pickSnap = (a: Snapshot, like: Snapshot): Snapshot => Object.fromEntries(Object.keys(like).filter((k) => k in a).map((k) => [k, a[k as keyof Snapshot]])) as Snapshot;
 
 const LOCAL_KEY = (profileId: string) => `insight-notebook-pending:${profileId}`;
 const OUT_KEY = (profileId: string, id: string) => `${profileId}:item:${id}`;
@@ -163,6 +214,20 @@ export function useNotebook(profileId: string | null) {
   /** apagadas de vez nesta sessão: um envio que falhar depois não as traz de volta */
   const destroyed = useRef<Set<string>>(new Set());
   const flushAllRef = useRef<() => Promise<void>>(async () => undefined);
+  /** ts do registro do outbox que esta aba gravou ou adotou por último (várias abas) */
+  const outTs = useRef<Map<string, number>>(new Map());
+  /** versões concorrentes de outra aba, guardadas até virarem revisão */
+  const conflicts = useRef<Map<string, Snapshot[]>>(new Map());
+  /** assinaturas do que já foi mandado (envio que chegou mas a resposta não) */
+  const sentSigs = useRef<Map<string, Sig[]>>(new Map());
+  const outCh = useRef<BroadcastChannel | null>(null);
+  /** nota cujo texto acabou de ser trocado pelo de outra aba: o que o editor
+   *  antigo ainda entregar foi digitado sobre o texto velho (vira revisão) */
+  const adoptGuard = useRef<Map<string, number>>(new Map());
+  /** o erro na tela veio de um envio (some quando o envio der certo) */
+  const saveErr = useRef(false);
+  /** última versão do servidor que esta aba viu gravar (vai junto no aviso às outras abas) */
+  const knownVersion = useRef<Map<string, number>>(new Map());
 
   // ------------------------------------------------------------ carga inicial
   const reload = useCallback(async () => {
@@ -296,6 +361,9 @@ export function useNotebook(profileId: string | null) {
         }
         pending.current.set(id, { ...v.patch, ...(pending.current.get(id) || {}) });
         if (v.base != null && !baseVersion.current.has(id)) baseVersion.current.set(id, v.base);
+        if (!outTs.current.has(id)) outTs.current.set(id, v.ts);
+        if (v.conflicts?.length && !conflicts.current.has(id)) conflicts.current.set(id, v.conflicts);
+        if (v.sent?.length && !sentSigs.current.has(id)) sentSigs.current.set(id, v.sent);
       }
       if (saved.length) setTimeout(() => void flushAllRef.current(), 300);
       void refreshPending();
@@ -327,8 +395,12 @@ export function useNotebook(profileId: string | null) {
         // o que está a caminho do servidor também fica guardado até a resposta
         const patch = p || f ? { ...(f || {}), ...(p || {}) } : null;
         const isInsert = inserts.current.has(k);
-        if (patch || isInsert) {
-          const value: OutboxValue = { patch: patch || {}, base: baseVersion.current.get(k) ?? null, ts: Date.now() };
+        const conf = conflicts.current.get(k);
+        if (patch || isInsert || conf?.length) {
+          const value: OutboxValue = { patch: patch || {}, base: baseVersion.current.get(k) ?? null, ts: Date.now() + Math.random(), prev: outTs.current.get(k) ?? null };
+          if (conf?.length) value.conflicts = conf;
+          const sent = sentSigs.current.get(k);
+          if (sent?.length) value.sent = sent;
           if (isInsert) {
             value.insert = true;
             const base = localDocs.current.get(k) || itemsRef.current[k];
@@ -338,8 +410,16 @@ export function useNotebook(profileId: string | null) {
               value.doc = doc as NotebookItem;
             }
           }
+          outTs.current.set(k, value.ts);
           jobs.push(persistItem(profileId, k, value));
-        } else jobs.push(clearItem(profileId, k));
+          outCh.current?.postMessage({ t: 'put', id: k, v: value });
+        } else {
+          const expect = outTs.current.get(k) ?? null;
+          outTs.current.delete(k);
+          jobs.push(clearItem(profileId, k, expect));
+          outCh.current?.postMessage({ t: 'clear', id: k, ts: expect, version: knownVersion.current.get(k) ?? itemsRef.current[k]?.version ?? null, sent: sentSigs.current.get(k) || [] });
+          sentSigs.current.delete(k);
+        }
       }
       return Promise.all(jobs).then(() => undefined);
     },
@@ -370,6 +450,127 @@ export function useNotebook(profileId: string | null) {
       ch.close();
       channel.current = null;
     };
+  }, [profileId]);
+
+  // várias abas: o outbox é um só, então cada aba avisa as outras do que gravou.
+  // Quem gravou depois de ver a última gravação desta aba vence; edições feitas
+  // ao mesmo tempo nas duas abas ficam as duas (a outra vira revisão ao subir).
+  useEffect(() => {
+    if (!profileId || typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel(`insight-notebook-out:${profileId}`);
+    outCh.current = ch;
+    type Msg =
+      | { t: 'put'; id: string; v: OutboxValue }
+      | { t: 'clear'; id: string; ts: number | null; version: number | null; sent: Sig[] }
+      | { t: 'del'; id: string };
+    const addSigs = (id: string, sigs: Sig[] | undefined) => {
+      if (!sigs?.length) return;
+      const cur = sentSigs.current.get(id) || [];
+      const all = [...cur];
+      for (const g of sigs) if (!all.some((x) => stable(x) === stable(g))) all.push(g);
+      sentSigs.current.set(id, all.slice(-6));
+    };
+    ch.onmessage = (ev: MessageEvent<Msg>) => {
+      const m = ev.data;
+      if (!m || !m.id || destroyed.current.has(m.id)) return;
+      const id = m.id;
+      const mine = pending.current.has(id) || inflight.current.has(id);
+      if (m.t === 'del') {
+        destroyed.current.add(id);
+        pending.current.delete(id);
+        inserts.current.delete(id);
+        localDocs.current.delete(id);
+        outTs.current.delete(id);
+        conflicts.current.delete(id);
+        setItems((prev) => {
+          if (!prev[id]) return prev;
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+        return;
+      }
+      if (m.t === 'clear') {
+        addSigs(id, m.sent);
+        // a outra aba mandou exatamente o que esta tinha: não há mais nada pendente aqui
+        if (!mine || (m.ts != null && outTs.current.get(id) === m.ts && !inflight.current.has(id))) {
+          pending.current.delete(id);
+          outTs.current.delete(id);
+          baseVersion.current.delete(id);
+          inserts.current.delete(id);
+          localDocs.current.delete(id);
+          const t = timers.current.get(id);
+          if (t) clearTimeout(t);
+          timers.current.delete(id);
+          if (m.version != null) setItems((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], version: m.version! } } : prev));
+          if (!pending.current.size && !inflight.current.size) setSaveState((st) => (st === 'saving' || st === 'offline' ? 'saved' : st));
+        } else if (m.version != null && pending.current.has(id)) {
+          // a versão em que a outra aba gravou é a base da edição daqui (não é conflito)
+          baseVersion.current.set(id, m.version);
+        }
+        return;
+      }
+      const v = m.v;
+      addSigs(id, v.sent);
+      const follows = !mine || (v.prev != null && outTs.current.get(id) === v.prev);
+      if (follows) {
+        // a outra aba continuou de onde esta parou: adota o que ela gravou
+        outTs.current.set(id, v.ts);
+        pending.current.set(id, { ...v.patch });
+        if (v.base != null) baseVersion.current.set(id, v.base);
+        if (v.conflicts?.length) conflicts.current.set(id, v.conflicts);
+        else conflicts.current.delete(id);
+        if (v.insert) {
+          inserts.current.add(id);
+          if (v.doc) localDocs.current.set(id, { ...v.doc, _full: true });
+        }
+        if (inflight.current.has(id)) rerun.current.add(id);
+        const p = v.patch || {};
+        const touches = SNAP_FIELDS.some((f) => f in p);
+        const was = itemsRef.current[id];
+        const reloadEditor = !!was?._full && SNAP_FIELDS.some((f) => f in p && stable(was[f]) !== stable(p[f]));
+        setItems((prev) => {
+          const cur = prev[id] || (v.insert && v.doc ? ({ ...v.doc, _full: true } as NotebookItem) : undefined);
+          if (!cur) return prev;
+          const next = { ...cur, ...(cur._full ? p : metaOf(p)) } as NotebookItem;
+          if (cur._full && touches) Object.assign(next, deriveFields(next));
+          return { ...prev, [id]: next };
+        });
+        if (was?._full && touches) cacheDoc({ ...was, ...p } as NotebookItem);
+        // o editor aberto mostra o texto novo (sem isto, a próxima tecla gravaria o texto velho)
+        if (reloadEditor) {
+          adoptGuard.current.set(id, Date.now());
+          setTimeout(() => {
+            window.dispatchEvent(new Event('insight-notebook-reload'));
+            // o editor novo já mostra o texto adotado; o que vier depois é edição sobre ele
+            setTimeout(() => adoptGuard.current.delete(id), 400);
+          }, 30);
+        }
+        void refreshPending();
+        return;
+      }
+      // editadas ao mesmo tempo: o texto daqui continua, o da outra aba vira revisão
+      const mineSnap = snapOf({ ...(inflight.current.get(id) || {}), ...(pending.current.get(id) || {}) });
+      const list = [...(conflicts.current.get(id) || [])];
+      let changed = false;
+      for (const c of [...(v.conflicts || []), snapOf(v.patch || {})]) {
+        if (!c) continue;
+        if (mineSnap && sameSnap(c, { ...pickSnap(mineSnap, c) })) continue;
+        if (list.some((x) => sameSnap(x, c))) continue;
+        list.push(c);
+        changed = true;
+      }
+      if (changed) {
+        conflicts.current.set(id, list.slice(-10));
+        if (!pending.current.has(id)) pending.current.set(id, {});
+        void persistLocal(id);
+      }
+    };
+    return () => {
+      ch.close();
+      outCh.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileId]);
 
   // ------------------------------------------------------------ salvamento
@@ -444,8 +645,34 @@ export function useNotebook(profileId: string | null) {
         inserts.current.delete(id);
         localDocs.current.delete(id);
         retries.current.delete(id);
+        if (got?.version != null) knownVersion.current.set(id, got.version);
+        // a cópia no aparelho fica igual ao que subiu (abre certo sem rede depois)
+        if (profileId) void idbPut('docs', DOC_KEY(profileId, id), { ...full, ...deriveFields(full), ...(got || {}), _full: true });
+        if (await pushConflicts(id, full)) {
+          void persistLocal(id);
+          failed(id, {}, { message: 'Failed to fetch (revisão)' });
+          return;
+        }
+        clearSaveErr();
         void persistLocal(id);
+        // o que esperava esta pasta subir pode ir agora
+        if (pending.current.size) setTimeout(() => void flushAllRef.current(), 50);
         if (got) setItems((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], updated_at: got.updated_at, version: got.version } } : prev));
+        setSaveState(pending.current.size ? 'saving' : 'saved');
+        void refreshPending();
+        again(id);
+        return;
+      }
+      // versões de outra aba editadas ao mesmo tempo viram revisão antes (nada se perde)
+      if (cur && (await pushConflicts(id, cur))) {
+        inflight.current.delete(id);
+        failed(id, patch, { message: 'Failed to fetch (revisão)' });
+        return;
+      }
+      if (!Object.keys(patch).length) {
+        // só havia revisões a subir
+        inflight.current.delete(id);
+        void persistLocal(id);
         setSaveState(pending.current.size ? 'saving' : 'saved');
         void refreshPending();
         again(id);
@@ -453,6 +680,14 @@ export function useNotebook(profileId: string | null) {
       }
       const touchesContent = CONTENT_FIELDS.some((f) => f in patch);
       const base = baseVersion.current.get(id) ?? cur?.version;
+      if (touchesContent) {
+        // guarda o que vai ser mandado: se a página morrer antes da resposta, o
+        // próximo envio reconhece que a versão do servidor é deste aparelho
+        const sig = sigOf(row);
+        const list = (sentSigs.current.get(id) || []).filter((x) => stable(x) !== stable(sig));
+        sentSigs.current.set(id, [...list, sig].slice(-6));
+        void persistLocal(id);
+      }
       let q = supabase.from('notebook_items').update(row).eq('id', id);
       if (touchesContent && base != null) q = q.eq('version', base);
       let data: { updated_at: string; version: number } | null = null;
@@ -466,7 +701,11 @@ export function useNotebook(profileId: string | null) {
         // outro aparelho ou aba gravou antes: a versão de lá vira um instantâneo
         // no histórico (nada se perde) e a edição daqui segue como atual
         const { data: other } = await supabase.from('notebook_items').select('title, content, blocks, data, word_count, version').eq('id', id).maybeSingle();
-        const same = other && (!('content' in row) || other.content === row.content) && (!('data' in row) || JSON.stringify(other.data) === JSON.stringify(row.data)) && (!('title' in row) || other.title === row.title);
+        const same =
+          other &&
+          (((!('content' in row) || other.content === row.content) && (!('data' in row) || stable(other.data) === stable(row.data)) && (!('title' in row) || other.title === row.title)) ||
+            // o que está lá foi este aparelho que mandou (a resposta é que não chegou)
+            (sentSigs.current.get(id) || []).some((g) => sigMatches(other as Record<string, unknown>, g)));
         if (other && profileId && !same) {
           await supabase.from('notebook_revisions').insert({
             item_id: id,
@@ -490,6 +729,10 @@ export function useNotebook(profileId: string | null) {
       retries.current.delete(id);
       if (!pending.current.has(id)) baseVersion.current.delete(id);
       else if (data?.version != null) baseVersion.current.set(id, data.version);
+      if (data?.version != null) knownVersion.current.set(id, data.version);
+      clearSaveErr();
+      // nota fechada: a cópia guardada no aparelho também recebe o que subiu
+      if (profileId && !itemsRef.current[id]?._full) void patchDoc(profileId, id, { ...row, ...(data || {}) });
       void persistLocal(id);
       again(id);
       if (data) {
@@ -527,14 +770,54 @@ export function useNotebook(profileId: string | null) {
   );
   const retries = useRef<Map<string, number>>(new Map());
 
+  /** Sobe como revisão as versões concorrentes de outra aba. Devolve true se falhou. */
+  async function pushConflicts(id: string, cur: NotebookItem): Promise<boolean> {
+    const list = conflicts.current.get(id);
+    if (!list?.length || !profileId) return false;
+    for (const c of [...list]) {
+      const full = { ...cur, ...c } as NotebookItem;
+      let r: { error: { message: string } | null };
+      try {
+        r = await supabase.from('notebook_revisions').insert({
+          item_id: id,
+          profile_id: profileId,
+          title: full.title,
+          content: full.content || '',
+          blocks: full.blocks ?? null,
+          data: full.data ?? null,
+          word_count: deriveFields(full).word_count,
+          label: 'Conflito — versão de outra aba',
+        });
+      } catch (e) {
+        r = { error: { message: String((e as Error)?.message || e) } };
+      }
+      if (r?.error) return true;
+      const rest = (conflicts.current.get(id) || []).filter((x) => !sameSnap(x, c));
+      if (rest.length) conflicts.current.set(id, rest);
+      else conflicts.current.delete(id);
+    }
+    return false;
+  }
+  /** o envio deu certo: some o aviso de erro que veio de um envio anterior */
+  function clearSaveErr() {
+    if (!saveErr.current) return;
+    saveErr.current = false;
+    setError(null);
+  }
+
   /** Envio falhou: devolve à fila (o que foi editado depois vence) e tenta de novo. */
   function failed(id: string, patch: Patch, err: { message: string }) {
     rerun.current.delete(id);
     pending.current.set(id, { ...patch, ...(pending.current.get(id) || {}) });
     void persistLocal(id);
     const offline = isNetworkError(err);
-    setSaveState(offline ? 'offline' : 'error');
-    if (!offline) setError(err.message);
+    // a pasta-mãe ainda não subiu: não é erro de verdade, sobe na próxima tentativa
+    const waitParent = /foreign key|23503/i.test(err.message);
+    setSaveState(offline ? 'offline' : waitParent ? 'saving' : 'error');
+    if (!offline && !waitParent) {
+      saveErr.current = true;
+      setError(err.message);
+    }
     // sem rede de verdade: o evento "online" manda tudo; com rede, tenta com espera crescente
     if (!(typeof navigator !== 'undefined' && navigator.onLine === false)) {
       const tries = (retries.current.get(id) || 0) + 1;
@@ -558,6 +841,22 @@ export function useNotebook(profileId: string | null) {
   const update = useCallback(
     (id: string, patch: Patch, opts: { debounce?: number } = {}) => {
       const before = itemsRef.current[id];
+      if (adoptGuard.current.has(id) && SNAP_FIELDS.some((f) => f in patch)) {
+        // digitado no editor antigo, sobre o texto de antes da outra aba: não
+        // sobrescreve o texto atual, fica guardado como revisão
+        const snap = snapOf(patch as Record<string, unknown>);
+        const cur = before ? pickSnap(before as Snapshot, snap || {}) : null;
+        if (snap && (!cur || !sameSnap(snap, cur))) {
+          const list = conflicts.current.get(id) || [];
+          if (!list.some((x) => sameSnap(x, snap))) conflicts.current.set(id, [...list, snap].slice(-10));
+          if (!pending.current.has(id)) pending.current.set(id, {});
+          persistLocal(id);
+          scheduleFlush(id, opts.debounce ?? 0);
+        }
+        const rest = Object.fromEntries(Object.entries(patch).filter(([k]) => !(SNAP_FIELDS as readonly string[]).includes(k))) as Patch;
+        if (!Object.keys(rest).length) return;
+        patch = rest;
+      }
       // nada mudou de verdade (ex.: editor normalizando ao abrir): não marca alteração
       if (before && !pending.current.has(id)) {
         const same = (Object.keys(patch) as (keyof Patch)[]).every((k) => {
@@ -584,32 +883,69 @@ export function useNotebook(profileId: string | null) {
     [persistLocal, cacheDoc]
   );
 
-  const flushAll = useCallback(async () => {
-    const ids = Array.from(pending.current.keys());
-    // criadas sem rede primeiro, uma a uma e a pasta antes do que está dentro
-    // (o banco exige que a pasta-mãe exista)
-    const depth = (id: string) => {
-      let d = 0;
-      let p = (itemsRef.current[id] || localDocs.current.get(id))?.parent_id;
-      while (p && inserts.current.has(p) && d < 50) {
-        d++;
-        p = (itemsRef.current[p] || localDocs.current.get(p))?.parent_id;
+  const flushAllRunning = useRef<Promise<void> | null>(null);
+  const flushAllAgain = useRef(false);
+  const flushAll = useCallback(async (): Promise<void> => {
+    // um por vez: dois ao mesmo tempo mandariam o que está dentro antes da pasta responder
+    if (flushAllRunning.current) {
+      flushAllAgain.current = true;
+      return flushAllRunning.current;
+    }
+    const run = async () => {
+      const ids = Array.from(pending.current.keys());
+      const parentOf = (id: string) => (pending.current.get(id)?.parent_id !== undefined ? pending.current.get(id)!.parent_id : (itemsRef.current[id] || localDocs.current.get(id))?.parent_id) ?? null;
+      // criadas sem rede primeiro, uma a uma e a pasta antes do que está dentro
+      // (o banco exige que a pasta-mãe exista)
+      const depth = (id: string) => {
+        let d = 0;
+        let p = parentOf(id);
+        while (p && inserts.current.has(p) && d < 50) {
+          d++;
+          p = parentOf(p);
+        }
+        return d;
+      };
+      /** pasta criada sem rede que ainda não subiu (dentro dela, nada sobe antes) */
+      const blocked = (id: string) => {
+        let p = parentOf(id);
+        for (let d = 0; p && d < 50; d++) {
+          if (inserts.current.has(p)) return true;
+          p = parentOf(p);
+        }
+        return false;
+      };
+      const created = ids.filter((id) => inserts.current.has(id)).sort((a, b) => depth(a) - depth(b));
+      for (const id of created) {
+        if (blocked(id)) continue; // a pasta falhou: tenta tudo de novo na próxima
+        await flush(id);
       }
-      return d;
+      await Promise.all(ids.filter((id) => !created.includes(id) && !blocked(id)).map((id) => flush(id)));
+      // fila de fora das notas (Quick Capture, verbetes, fontes): se algo subiu, recarrega a lista
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (profileId && (await drainQueue(profileId, supabase)) > 0) void reload();
+      // nada mais a mandar: o indicador não fica em "salvando"
+      if (!pending.current.size && !inflight.current.size) setSaveState((st) => (st === 'saving' ? 'saved' : st));
     };
-    const created = ids.filter((id) => inserts.current.has(id)).sort((a, b) => depth(a) - depth(b));
-    for (const id of created) await flush(id);
-    await Promise.all(ids.filter((id) => !inserts.current.has(id) && !created.includes(id)).map((id) => flush(id)));
-    // fila de fora das notas (Quick Capture, verbetes, fontes): se algo subiu, recarrega a lista
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    if (profileId && (await drainQueue(profileId, supabase)) > 0) void reload();
+    const pr = (async () => {
+      try {
+        do {
+          flushAllAgain.current = false;
+          await run();
+        } while (flushAllAgain.current);
+      } finally {
+        flushAllRunning.current = null;
+      }
+    })();
+    flushAllRunning.current = pr;
+    return pr;
   }, [flush, profileId, supabase, reload]);
   flushAllRef.current = flushAll;
 
   // a conexão voltou: manda tudo o que ficou guardado
   useEffect(() => {
     const on = () => {
-      setSaveState((s) => (s === 'offline' ? 'saving' : s));
+      const busy = pending.current.size || inflight.current.size;
+      setSaveState((st) => (st === 'offline' ? (busy ? 'saving' : 'saved') : st));
       void flushAll();
     };
     const off = () => setSaveState('offline');
@@ -629,13 +965,13 @@ export function useNotebook(profileId: string | null) {
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState !== 'hidden') return;
-      if (pending.current.size || inflight.current.size) void persistLocal();
+      // cada edição já foi gravada no aparelho na hora (diário síncrono); regravar
+      // tudo aqui apagaria o que outra aba escreveu depois
       if (navigator.onLine) void flushAll();
     };
     const onUnload = (e: BeforeUnloadEvent) => {
       if (pending.current.size || inflight.current.size) {
-        // diário síncrono: o que estiver pendente sobrevive mesmo se a aba morrer agora
-        void persistLocal();
+        // cada edição já está no diário síncrono (gravada na hora em update)
         if (navigator.onLine) void flushAll();
         // sem rede tudo já está guardado no aparelho: não pergunta "Sair do site?"
         if (navigator.onLine && pending.current.size) e.preventDefault();
@@ -648,7 +984,7 @@ export function useNotebook(profileId: string | null) {
       window.removeEventListener('beforeunload', onUnload);
       void flushAll();
     };
-  }, [flushAll, persistLocal]);
+  }, [flushAll]);
 
   // ------------------------------------------------------------ leitura completa
   const loadFull = useCallback(
@@ -840,7 +1176,10 @@ export function useNotebook(profileId: string | null) {
         inserts.current.delete(k);
         localDocs.current.delete(k);
         // diário síncrono + IndexedDB: recarregar logo depois não traz a nota de volta
+        outTs.current.delete(k);
+        conflicts.current.delete(k);
         if (profileId) void persistItem(profileId, k, null).then(() => refreshPending());
+        outCh.current?.postMessage({ t: 'del', id: k });
       });
       setItems((prev) => {
         const next = { ...prev };

@@ -3,14 +3,20 @@
 import { ask as confirmDialog } from '@/lib/ui/feedback';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, GitCompareArrows, Loader2, MoreHorizontal, Pencil, RotateCcw, Trash2, X, Eye, Undo2 } from 'lucide-react';
+import { Camera, GitMerge, GitCompareArrows, Loader2, MoreHorizontal, Pencil, RotateCcw, Trash2, X, Eye, Undo2 } from 'lucide-react';
 import type { NotebookItem } from '@/lib/notebook/types';
 import type { NotebookApi, NotebookRevision } from '@/lib/notebook/useNotebook';
 import { htmlToText } from '@/lib/notebook/markdown';
 import { blockMode, diffBlocks, joinBlocks, restoreHunk, splitBlocks, type BlockRange, type DiffPiece } from '@/lib/notebook/diff';
 import { useNotebookMenu } from '../menu/ContextMenu';
 
-const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const fmt = (iso: string) => {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? 'agora há pouco' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+};
+/** revisão criada porque duas abas/aparelhos editaram ao mesmo tempo */
+const isConflict = (label: string | null | undefined) => !!label && /^Conflito\b/.test(label);
+const conflictTitle = (label: string) => (/aparelho/.test(label) ? 'Texto de outro aparelho' : 'Texto de outra aba');
 const reloadEditor = (id: string) => window.dispatchEvent(new CustomEvent('insight-notebook-reload', { detail: id }));
 
 /** Portal dentro do app para herdar as cores do tema. */
@@ -45,7 +51,7 @@ export function VersionHistory({ item, api }: { item: NotebookItem; api: Noteboo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id]);
 
-  const shown = useMemo(() => (revs || []).filter((r) => filter === 'all' || r.label), [revs, filter]);
+  const shown = useMemo(() => (revs || []).filter((r) => filter === 'all' || (r.label && !isConflict(r.label))), [revs, filter]);
 
   async function snapshot() {
     setSaving(true);
@@ -159,6 +165,14 @@ export function VersionHistory({ item, api }: { item: NotebookItem; api: Noteboo
                     }}
                     className="w-full h-6 px-1.5 rounded bg-[var(--nb-bg)] border border-[var(--nb-hl)] text-[12px] outline-none"
                   />
+                ) : isConflict(r.label) ? (
+                  <span className="block" title="Duas abas ou aparelhos editaram ao mesmo tempo. Este texto não ficou na versão atual; restaure ou compare se faltar algo.">
+                    <span className="flex items-center gap-1.5 text-[12px] font-bold text-amber-500">
+                      <GitMerge className="w-3 h-3 shrink-0" />
+                      <span>{conflictTitle(r.label!)}</span>
+                    </span>
+                    <span className="block text-[11px] text-[var(--nb-ink-2)] leading-snug">Editado ao mesmo tempo e guardado aqui. Compare ou restaure se faltar algo.</span>
+                  </span>
                 ) : r.label ? (
                   <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--nb-ink)]">
                     <Camera className="w-3 h-3 shrink-0 text-[var(--nb-hl)]" />
@@ -171,10 +185,10 @@ export function VersionHistory({ item, api }: { item: NotebookItem; api: Noteboo
                   {r.label && `${fmt(r.created_at)} · `}
                   {r.word_count.toLocaleString('pt-BR')} palavras
                   {delta !== null && delta !== 0 && (
-                    <span className={delta > 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                    <span className={delta > 0 ? 'text-emerald-400' : 'text-rose-400'} title="Diferença de palavras em relação à versão anterior">
                       {' '}
-                      {delta > 0 ? '+' : ''}
-                      {delta.toLocaleString('pt-BR')}
+                      ({delta > 0 ? '+' : '−'}
+                      {Math.abs(delta).toLocaleString('pt-BR')} que a anterior)
                     </span>
                   )}
                 </span>

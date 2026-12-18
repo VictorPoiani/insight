@@ -260,7 +260,7 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
           {item.pinned && <Pin className="w-3 h-3 shrink-0 text-[var(--nb-ink-3)]" />}
           {item.is_template && <LayoutTemplate className="w-3 h-3 shrink-0 text-[var(--nb-hl)]" />}
           {words ? (
-            <span className="text-[10px] font-mono text-[var(--nb-ink-3)] opacity-0 group-hover:opacity-100 shrink-0">
+            <span title={`${words.toLocaleString('pt-BR')} palavras`} className="text-[10px] font-mono text-[var(--nb-ink-3)] opacity-0 group-hover:opacity-100 shrink-0">
               {words > 999 ? `${(words / 1000).toFixed(1)}k` : words}
             </span>
           ) : null}
@@ -292,7 +292,7 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
       <div className="flex items-center justify-between px-3 pt-3 pb-2">
         <span className="nb-pane-title">Arquivos</span>
         <div className="flex items-center gap-0.5">
-          <IconBtn title="Nova nota (Ctrl+N)" onClick={() => onNew({ parentId: null })}>
+          <IconBtn title="Nova nota (Alt+N)" onClick={() => onNew({ parentId: null })}>
             <FilePlus2 className="w-4 h-4" />
           </IconBtn>
           <IconBtn title="Novo projeto" onClick={() => onNew({ parentId: null, template: 'folder' })}>

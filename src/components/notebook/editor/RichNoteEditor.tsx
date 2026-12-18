@@ -331,7 +331,8 @@ const TaskToggle = Extension.create({
 // ------------------------------------------------------------------ componente
 // cursor de um editor recarregado (texto vindo de outra aba): o editor novo volta
 // ao mesmo ponto, com foco, para a próxima tecla não se perder
-const keepCaret = new Map<string, { from: number; to: number; at: number }>();
+// (guarda também o documento: o cursor é deslocado pelo trecho que mudou)
+const keepCaret = new Map<string, { from: number; to: number; at: number; doc: unknown }>();
 
 export function RichNoteEditor({ item, titles, titleExists, onChange, onOpenLink, onTag, onAsset, role, level, jumpTo, variant }: RichNoteEditorProps) {
   const citeTools = useContext(CitationContext);
@@ -529,7 +530,7 @@ export function RichNoteEditor({ item, titles, titleExists, onChange, onOpenLink
       try {
         if (ed && !ed.isDestroyed && ed.view.hasFocus()) {
           const { from, to } = ed.state.selection;
-          keepCaret.set(idRef.current, { from, to, at: Date.now() });
+          keepCaret.set(idRef.current, { from, to, at: Date.now(), doc: ed.state.doc.toJSON() });
         }
       } catch {}
     };
@@ -549,8 +550,30 @@ export function RichNoteEditor({ item, titles, titleExists, onChange, onOpenLink
     if (!c || Date.now() - c.at > 2000) return;
     const max = editor.state.doc.content.size;
     const clamp = (n: number) => Math.max(1, Math.min(n, max - 1));
+    // desloca o cursor pelo trecho que a outra aba mudou (antes dele, depois dele ou nele)
+    let from = c.from;
+    let to = c.to;
     try {
-      editor.chain().focus().setTextSelection({ from: clamp(c.from), to: clamp(c.to) }).run();
+      const oldDoc = editor.schema.nodeFromJSON(c.doc);
+      const newDoc = editor.state.doc;
+      const start = oldDoc.content.findDiffStart(newDoc.content);
+      if (start != null) {
+        const end = oldDoc.content.findDiffEnd(newDoc.content);
+        if (end) {
+          const endA = Math.max(end.a, start);
+          const endB = end.b + (endA - end.a);
+          const map = (pos: number) => (pos <= start ? pos : pos >= endA ? pos + (endB - endA) : endB);
+          const inside = (pos: number) => pos > start && pos < endA;
+          if (from !== to && (inside(from) || inside(to))) from = to = map(to);
+          else {
+            from = map(from);
+            to = map(to);
+          }
+        }
+      }
+    } catch {}
+    try {
+      editor.chain().focus().setTextSelection({ from: clamp(from), to: clamp(to) }).run();
     } catch {
       editor.commands.focus('end');
     }

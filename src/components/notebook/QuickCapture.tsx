@@ -6,7 +6,7 @@
  * Caixa de entrada do Notebook, de onde pode ser movido para um projeto ou
  * arrastado para um canvas. Sem rede, fica guardado e sobe depois.
  */
-import { notify } from '@/lib/ui/feedback';
+import { notify, notifySoft } from '@/lib/ui/feedback';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { useEscape } from '@/lib/ui/useEscape';
@@ -163,6 +163,7 @@ export function QuickCapture() {
     }
     setText('');
     setTimeout(() => setOpen(false), 700);
+    notifySoft('Ideia guardada na Caixa de entrada.', 'success');
   };
 
   if (!open) return null;

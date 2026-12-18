@@ -28,7 +28,7 @@ export interface AskTextOptions extends AskOptions {
 }
 
 export type FeedbackRequest =
-  | { kind: 'toast'; id: number; message: string; tone: ToastTone }
+  | { kind: 'toast'; id: number; message: string; tone: ToastTone; action?: { label: string; run: () => void } }
   | { kind: 'ask'; id: number; opts: AskOptions; resolve: (v: boolean) => void }
   | { kind: 'text'; id: number; opts: AskTextOptions; resolve: (v: string | null) => void }
   | { kind: 'report'; id: number; resolve: (v: string | null) => void };
@@ -57,6 +57,18 @@ export function notify(message: string, tone?: ToastTone) {
     return;
   }
   emit({ kind: 'toast', id: ++seq, message, tone: tone || guessTone(message) });
+}
+
+/** Aviso que nunca vira alert do navegador (sem o host, não mostra nada). */
+export function notifySoft(message: string, tone: ToastTone = 'info') {
+  if (typeof window === 'undefined' || !hostReady) return;
+  emit({ kind: 'toast', id: ++seq, message, tone });
+}
+
+/** Aviso com um botão (ex.: "Desfazer"). Sem o host montado, não mostra nada. */
+export function notifyAction(message: string, action: { label: string; run: () => void }, tone: ToastTone = 'info') {
+  if (typeof window === 'undefined' || !hostReady) return;
+  emit({ kind: 'toast', id: ++seq, message, tone, action });
 }
 
 /** Confirmação ("Excluir este Insight?"). */

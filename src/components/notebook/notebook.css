@@ -11,10 +11,13 @@
   --nb-line: var(--border);
   --nb-ink: var(--primary);
   --nb-ink-2: var(--secondary);
-  --nb-ink-3: var(--muted);
+  /* um pouco mais forte que o --muted do app: texto pequeno de abas e botões passa de 4,5:1 */
+  --nb-ink-3: color-mix(in srgb, var(--muted) 80%, var(--primary) 20%);
   --nb-hl: var(--accent);
   --nb-hl-soft: var(--accent-soft);
-  --nb-link: color-mix(in srgb, var(--accent) 75%, #a78bfa 25%);
+  --nb-link: color-mix(in srgb, color-mix(in srgb, var(--accent) 75%, #a78bfa 25%) 88%, var(--primary) 12%);
+  /* cor de destaque para texto sobre o fundo suave de destaque (contraste) */
+  --nb-hl-ink: color-mix(in srgb, var(--accent) 72%, var(--primary) 28%);
   --nb-ribbon: 52px;
   position: fixed;
   inset: 0;
@@ -43,6 +46,8 @@
   border-right: 1px solid var(--nb-line);
   background: color-mix(in srgb, var(--nb-bg) 70%, #000 30%);
 }
+/* tema claro: a faixa não escurece (os ícones cinza ficavam quase invisíveis) */
+[data-theme='light'] .nb-ribbon { background: color-mix(in srgb, var(--nb-bg) 94%, #000 6%); }
 .nb-ribbon-btn {
   position: relative;
   width: 36px;
@@ -159,7 +164,9 @@
   gap: 6px;
   height: 32px;
   max-width: 200px;
-  min-width: 0;
+  /* muitas abas: rolam na barra em vez de virarem só uma letra */
+  min-width: 96px;
+  flex-shrink: 1;
   padding: 0 8px 0 10px;
   border-radius: 9px 9px 0 0;
   font-size: 12px;
@@ -168,6 +175,7 @@
   cursor: pointer;
 }
 .nb-tab:hover { color: var(--nb-ink); background: var(--nb-pane-2); }
+.nb-tab[data-active='true'] { min-width: 140px; flex-shrink: 0; }
 .nb-tab[data-active='true'] {
   color: var(--nb-ink);
   background: var(--nb-bg);
@@ -3330,7 +3338,7 @@ a.nb-cv-credit:hover { color: var(--nb-ink-2); text-decoration: underline; text-
 @media (max-width: 767px) {
   /* abas abertas: as inativas viram só o ícone, a ativa mostra o título */
   .nb-tab { flex-shrink: 0; }
-  .nb-tab:not([data-active='true']) { padding: 0 11px; }
+  .nb-tab:not([data-active='true']) { padding: 0 11px; min-width: 0; }
   .nb-tab:not([data-active='true']) > .truncate,
   .nb-tab:not([data-active='true']) > button:last-child { display: none; }
   .nb-tab[data-active='true'] { flex-shrink: 1; min-width: 110px; max-width: 62vw; }
@@ -3670,6 +3678,7 @@ a.nb-cv-credit:hover { color: var(--nb-ink-2); text-decoration: underline; text-
 }
 /* alvo de toque mínimo (~40px) sem mudar o desenho: área invisível em volta de botões pequenos */
 @media (pointer: coarse) {
+  .nb-tree-row { height: 40px; }
   :where(.nb-app :is(button, [role='button']):not(.nb-seg button, .nb-ribbon-btn, .nb-sh-c)) { position: relative; }
   :where(.nb-app :is(button, [role='button']):not(.nb-seg button, .nb-ribbon-btn, .nb-sh-c))::after { content: ''; position: absolute; inset: -7px -3px; }
   .nb-seg button { min-height: 34px; }
@@ -3677,3 +3686,11 @@ a.nb-cv-credit:hover { color: var(--nb-ink-2); text-decoration: underline; text-
 }
 
 .nb-tab-open { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; color: inherit; font: inherit; text-align: left; }
+
+/* celular: teclado aberto esconde a barra inferior (sobra espaço para o texto),
+   botões da barra com alvo de 44px e a barra de formatação mostra que rola */
+@media (max-width: 767px) {
+  .nb-app[data-kb='true'] .nb-ribbon { display: none; }
+  .nb-ribbon-btn { width: 40px; min-width: 32px; flex-shrink: 1; height: 44px; }
+  .nb-rich-toolbar { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+}

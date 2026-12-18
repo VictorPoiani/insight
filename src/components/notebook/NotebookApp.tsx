@@ -18,6 +18,8 @@ import {
   ArrowLeft,
   PanelRight,
   X,
+  Keyboard,
+  History,
   Check,
   CloudOff,
   Loader2,
@@ -394,6 +396,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   const session = useWritingSession(api, viewer.id);
   const codex = useCodex(viewer.id);
   const [trashOpen, setTrashOpen] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
   const [libOpen, setLibOpen] = useState(false);
   const lastUrl = useRef('');
   // quadros do canvas aberto (âncoras da paleta)
@@ -649,6 +652,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   const titleExists = useCallback((t: string) => titleIndex.has(t.toLowerCase()), [titleIndex]);
 
   // ------------------------------------------------------------ criar
+  const focusNewTitle = useRef<string | null>(null);
   const createAndOpen = useCallback(
     async (opts: { template?: string; parentId?: string | null; title?: string; from?: NotebookItem }) => {
       const template = (opts.template || 'markdown') as NotebookTemplate;
@@ -659,6 +663,10 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
       }
       const item = await api.create({ template, parentId: opts.parentId ?? null, title: opts.title, from: opts.from });
       if (item) {
+        // o botão que criou perde o foco (Espaço/Enter do texto não criam outra nota)
+        // e o título da nota nova recebe o foco, já selecionado
+        (document.activeElement as HTMLElement | null)?.blur?.();
+        focusNewTitle.current = item.id;
         open(item.id);
         // livro novo já ganha o capítulo 1
         if (item.template === 'book' && !opts.from) {
@@ -779,7 +787,42 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     [api]
   );
 
+  // celular: teclado virtual aberto (a área visível encolhe) esconde a barra inferior
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const on = () => {
+      const app = document.querySelector<HTMLElement>('.nb-app');
+      if (!app) return;
+      const open = window.innerHeight - vv.height > 150;
+      if ((app.dataset.kb === 'true') !== open) app.dataset.kb = open ? 'true' : 'false';
+    };
+    vv.addEventListener('resize', on);
+    on();
+    return () => vv.removeEventListener('resize', on);
+  }, []);
+
+  // aba ativa sempre à vista na barra (com muitas abas, ela rola)
+  useEffect(() => {
+    if (!activeId) return;
+    document.querySelector(`.nb-tabs [data-tab-id="${activeId}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeId]);
+
   // ------------------------------------------------------------ atalhos
+  // "?" no Sonnet mostra os atalhos daqui (não os do feed)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return;
+      // o canvas tem a própria lista de atalhos
+      if (document.querySelector('.nb-cv-board')) return;
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""], .nb-sh-grid, [role="grid"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setKeysOpen((v) => !v);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
@@ -1168,6 +1211,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     { id: 'capture', group: 'Criar', label: 'Capturar ideia na Caixa de entrada', icon: ic(Inbox), shortcut: 'Ctrl+Alt+N', keywords: 'inbox rapida quick', run: () => window.dispatchEvent(new Event(QUICK_CAPTURE_EVENT)) },
     ...(noteOpen && active!.kind === 'note' ? [{ id: 'proof', group: 'Nota atual', label: 'Prova final (como o leitor vai ver)', icon: ic(Eye), shortcut: 'Ctrl+Alt+R', keywords: 'leitura preview previa diagramacao', run: () => setProof(active!.id) }] : []),
     { id: 'library', group: 'Sonnet', label: 'Biblioteca de mídias', icon: ic(Images), keywords: 'imagens arquivos r2 midia orfas assets', run: () => setLibOpen(true) },
+    { id: 'keys', group: 'Sonnet', label: 'Atalhos de teclado', icon: ic(Keyboard), shortcut: '?', keywords: 'teclas ajuda atalho', run: () => setKeysOpen(true) },
     { id: 'trash-open', group: 'Sonnet', label: 'Abrir a lixeira', icon: ic(Trash2), keywords: 'apagados restaurar excluidos', run: () => setTrashOpen(true) },
     { id: 'book', group: 'Criar', label: 'Novo livro', icon: ic(BookPlus), run: () => void createAndOpen({ template: 'book' }) },
     { id: 'daily', group: 'Criar', label: 'Nota de hoje', icon: ic(CalendarDays), keywords: 'diario diário', run: () => void openDaily() },
@@ -1747,7 +1791,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                         <button
                           type="button"
                           onClick={() => void startPublish(active)}
-                          className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-[var(--nb-hl-soft)] text-[var(--nb-hl)] text-[11px] font-bold hover:bg-[var(--nb-hl)] hover:text-white"
+                          className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-[var(--nb-hl-soft)] text-[var(--nb-hl-ink)] text-[11px] font-bold hover:bg-[var(--nb-hl)] hover:text-white"
                         >
                           <Send className="w-3 h-3" /> Publicar
                         </button>
@@ -1785,6 +1829,16 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                             <MenuRow icon={<Download />} onClick={() => (setExporting(active), setMenuOpen(false))}>
                               Exportar…
                             </MenuRow>
+                            <MenuRow
+                              icon={<History />}
+                              onClick={() => {
+                                setRight(true);
+                                setRightTabReq({ tab: 'history', at: Date.now() });
+                                setMenuOpen(false);
+                              }}
+                            >
+                              Histórico de versões
+                            </MenuRow>
                             <MenuRow icon={<Trash2 />} danger onClick={() => (api.trash(active.id), setMenuOpen(false))}>
                               Mover para a lixeira
                             </MenuRow>
@@ -1794,7 +1848,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                     </div>
 
                     {/* título */}
-                    {active.template !== 'codex' && active.template !== 'article' && <TitleInput key={`t-${active.id}-${rk(active.id)}`} item={active} onRename={(t) => void rename(active.id, t)} />}
+                    {active.template !== 'codex' && active.template !== 'article' && <TitleInput key={`t-${active.id}`} item={active} focusNew={focusNewTitle} onRename={(t) => void rename(active.id, t)} />}
                     {active.published_post_id && (
                       <a href={`/post/${active.published_post_id}`} target="_blank" className="inline-flex items-center gap-1 mb-4 text-[11px] font-semibold text-purple-400 hover:underline">
                         <Sparkles className="w-3 h-3" /> publicado no Insight
@@ -1921,6 +1975,22 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
       <WorkPublisherHost api={api} />
       {backupOpen && <BackupDialog api={api} entries={entriesApi.entries} projectId={currentProjectId ?? null} onClose={() => setBackupOpen(false)} />}
       {libOpen && viewer.id && <AssetLibrary api={api} profileId={viewer.id} uploadBudget={getUserUploadLimitBytes(viewer.contributor_level ?? 0, viewer.role ?? undefined)} entries={entriesApi.entries} projectId={currentProjectId ?? null} onOpen={open} onClose={() => setLibOpen(false)} />}
+      {keysOpen && (
+        <div className="nb-modal-back" onClick={() => setKeysOpen(false)} onKeyDown={(e) => e.key === 'Escape' && setKeysOpen(false)}>
+          <div className="nb-modal !max-w-2xl" role="dialog" aria-label="Atalhos do Sonnet" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 pt-4 pb-2">
+              <h2 className="font-black">Atalhos do Sonnet</h2>
+              <button type="button" autoFocus aria-label="Fechar" onClick={() => setKeysOpen(false)} className="p-1.5 rounded-md hover:bg-[var(--nb-pane-2)]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="px-5 pb-5">
+              <ShortcutList />
+            </div>
+          </div>
+        </div>
+      )}
+
       {trashOpen && viewer.id && (
         <TrashDialog api={api} profileId={viewer.id} onRestoredEntries={entriesApi.reload} onRestoredCodex={codex.reload} onClose={() => setTrashOpen(false)} />
       )}
@@ -2237,13 +2307,68 @@ function MindmapStudio({
   );
 }
 
-function TitleInput({ item, onRename }: { item: NotebookItem; onRename: (t: string) => void }) {
+/** atalhos do Sonnet (página inicial e janela do "?") */
+const NB_KEYS: [string, string][] = [
+  ['Ctrl O', 'abrir rápido / criar'],
+  ['Alt N', 'nova nota (fora do texto)'],
+  ['Ctrl Alt N', 'capturar ideia na Caixa de entrada'],
+  ['Alt W', 'fechar aba (fora do texto)'],
+  ['Ctrl Shift F', 'buscar no texto'],
+  ['Ctrl G', 'grafo (no canvas: agrupar)'],
+  ['Ctrl E', 'leitura no Markdown · código no Visual'],
+  ['Ctrl \\', 'mostrar arquivos'],
+  ['[[', 'link para outra nota'],
+  ['/', 'menu de blocos (no texto)'],
+  ['Ctrl Enter', 'marcar tarefa'],
+  ['Ctrl .', 'modo foco (Esc sai)'],
+  ['Ctrl Shift \\', 'ocultar barra lateral'],
+  ['?', 'esta lista (fora do texto)'],
+];
+
+function ShortcutList() {
+  return (
+    <div className="grid sm:grid-cols-2 gap-x-8 gap-y-2 text-[13px] text-[var(--nb-ink-2)]">
+      {NB_KEYS.map(([k, d]) => (
+        <div key={k} className="flex items-center justify-between gap-3">
+          <span>{d}</span>
+          <span className="flex gap-1">
+            {k.split(' ').map((p) => (
+              <span key={p} className="nb-kbd">
+                {p}
+              </span>
+            ))}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TitleInput({ item, onRename, focusNew }: { item: NotebookItem; onRename: (t: string) => void; focusNew?: React.MutableRefObject<string | null> }) {
   const [v, setV] = useState(item.title);
-  useEffect(() => setV(item.title), [item.title]);
+  const ref = useRef<HTMLInputElement>(null);
+  // título mudou em outro lugar: só atualiza se o escritor não estiver digitando nele
+  useEffect(() => {
+    if (document.activeElement !== ref.current) setV(item.title);
+  }, [item.title]);
+  // nota recém-criada: foco no título, já selecionado
+  useEffect(() => {
+    if (focusNew?.current !== item.id) return;
+    // (o pedido só é consumido quando o foco acontece: no modo estrito o efeito roda duas vezes)
+    const t = window.setTimeout(() => {
+      if (focusNew.current !== item.id) return;
+      focusNew.current = null;
+      ref.current?.focus();
+      ref.current?.select();
+    }, 30);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Esc cancela: o blur que vem logo depois não pode renomear com o texto velho do estado
   const cancelled = useRef(false);
   return (
     <input
+      ref={ref}
       value={v}
       onChange={(e) => setV(e.target.value.slice(0, 200))}
       onBlur={() => {
@@ -2258,7 +2383,14 @@ function TitleInput({ item, onRename }: { item: NotebookItem; onRename: (t: stri
         if (t !== v) setV(t);
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        if (e.key === 'Enter') {
+          // Enter no título vai para o texto
+          e.preventDefault();
+          const input = e.target as HTMLInputElement;
+          input.blur();
+          const body = input.parentElement?.querySelector<HTMLElement>('.ProseMirror, [contenteditable="true"]');
+          body?.focus();
+        }
         if (e.key === 'Escape') {
           e.stopPropagation();
           cancelled.current = true;
@@ -2464,32 +2596,7 @@ function HomeView({
 
         <section className="rounded-2xl border border-[var(--nb-line)] bg-[var(--nb-pane)] p-5">
           <h2 className="nb-pane-title mb-3">Atalhos</h2>
-          <div className="grid sm:grid-cols-2 gap-x-8 gap-y-2 text-[13px] text-[var(--nb-ink-2)]">
-            {[
-              ['Ctrl O', 'abrir rápido / criar'],
-              ['Alt N', 'nova nota (fora do texto)'],
-              ['Alt W', 'fechar aba (fora do texto)'],
-              ['Ctrl Shift F', 'buscar no texto'],
-              ['Ctrl G', 'grafo (no canvas: agrupar)'],
-              ['Ctrl E', 'leitura no Markdown · código no Visual'],
-              ['Ctrl \\', 'mostrar arquivos'],
-              ['[[', 'link para outra nota'],
-              ['Ctrl Enter', 'marcar tarefa'],
-              ['Ctrl .', 'modo foco (Esc sai)'],
-              ['Ctrl Shift \\', 'ocultar barra lateral'],
-            ].map(([k, d]) => (
-              <div key={k} className="flex items-center justify-between gap-3">
-                <span>{d}</span>
-                <span className="flex gap-1">
-                  {k.split(' ').map((p) => (
-                    <span key={p} className="nb-kbd">
-                      {p}
-                    </span>
-                  ))}
-                </span>
-              </div>
-            ))}
-          </div>
+          <ShortcutList />
         </section>
       </div>
     </div>

@@ -143,7 +143,10 @@ export function TopicWorkspaceView({
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [uploadingNodeMediaId, setUploadingNodeMediaId] = useState<string | null>(null);
   const boardBounds = useMemo(
-    () => boundsFromPercent(initialData?.mindMapNodes || [], VIRTUAL_BOARD_WIDTH, VIRTUAL_BOARD_HEIGHT, 200, 140),
+    () =>
+      boundsFromPercent(initialData?.mindMapNodes || [], VIRTUAL_BOARD_WIDTH, VIRTUAL_BOARD_HEIGHT, 200, 140) ||
+      // quadro vazio: zoom 100% em volta de onde nasce o primeiro cartão
+      { x0: 68, y0: 26, x1: 968, y1: 626 },
     // enquadra pelo conteúdo inicial; depois o usuário controla a câmera
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
@@ -614,6 +617,16 @@ export function TopicWorkspaceView({
          ===================================================================== */}
       {templateType === 'mindmap' && (
         <div className={studioMap ? 'relative flex-1 min-h-0' : 'flex-1 flex flex-col gap-3 min-h-0'}>
+          {studioMap && isAdmin && !(data.mindMapNodes || []).length && (
+            <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center">
+              <div className="text-center px-6 py-5 rounded-2xl bg-[#141417]/80 border border-zinc-800 text-zinc-300 max-w-sm">
+                <p className="text-sm font-bold text-white">Mapa em branco</p>
+                <p className="mt-1 text-[12px] leading-relaxed">
+                  Comece por um <b>Conceito</b> na barra de cima. Depois arraste os cartões e ligue um ao outro para mostrar as relações.
+                </p>
+              </div>
+            </div>
+          )}
           {isAdmin && (
             <div
               data-pz-stop

@@ -4,6 +4,7 @@ import { extractEntryRefs } from './entries';
 import { extractSourceRefs } from './sources';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { notifyAction, notifySoft } from '@/lib/ui/feedback';
 import { clearItem, drainQueue, dropQueued, idbAll, idbGet, idbPut, isNetworkError, onPendingChange, patchDoc, pendingCount, persistItem, queuedWrites, walReady } from './localStore';
 import type { PostBlock } from '@/types/database';
 import { countWords, extractLinks, extractTags, htmlToText } from './markdown';
@@ -385,6 +386,14 @@ export function useNotebook(profileId: string | null) {
   /** versão do servidor sobre a qual a edição pendente foi feita */
   const baseVersion = useRef<Map<string, number>>(new Map());
 
+  /** aviso (no máximo 1 a cada 30 s por nota) de que o texto daqui foi para o histórico */
+  const conflictWarned = useRef<Map<string, number>>(new Map());
+  const warnConflict = (id: string) => {
+    const last = conflictWarned.current.get(id) || 0;
+    if (Date.now() - last < 30000) return;
+    conflictWarned.current.set(id, Date.now());
+    notifySoft('Outra aba editou esta nota ao mesmo tempo. O texto que não ficou foi guardado no Histórico de versões.', 'info');
+  };
   /** texto que esta aba acabou de gravar (vai no aviso às outras abas) */
   const lastSent = useRef<Map<string, Snapshot>>(new Map());
   const refreshPending = useCallback(async () => {
@@ -580,6 +589,7 @@ export function useNotebook(profileId: string | null) {
           list.push(c);
         }
         nextConflicts = list.slice(-10);
+        if (mineSnap && list.some((x) => sameSnap(x, mineSnap))) warnConflict(id);
       }
       outTs.current.set(id, v.ts);
       pending.current.set(id, theirsWins ? { ...(pending.current.get(id) || {}), ...v.patch } : { ...v.patch });
@@ -1046,6 +1056,7 @@ export function useNotebook(profileId: string | null) {
           const list = conflicts.current.get(id) || [];
           if (!list.some((x) => sameSnap(x, snap))) conflicts.current.set(id, [...list, snap].slice(-10));
           if (!pending.current.has(id)) pending.current.set(id, {});
+          warnConflict(id);
           persistLocal(id);
           scheduleFlush(id, opts.debounce ?? 0);
         }
@@ -1327,7 +1338,16 @@ export function useNotebook(profileId: string | null) {
   const trash = useCallback(
     (id: string) => {
       const at = new Date().toISOString();
-      for (const k of [id, ...descendants(id)]) update(k, { archived_at: at });
+      const ks = [id, ...descendants(id).filter((k) => !itemsRef.current[k]?.archived_at)];
+      for (const k of ks) update(k, { archived_at: at });
+      const name = itemsRef.current[id]?.title || 'Nota';
+      notifyAction(`“${name.length > 40 ? name.slice(0, 40) + '…' : name}” foi para a lixeira`, {
+        label: 'Desfazer',
+        // só desfaz o que esta ação moveu (o que já estava na lixeira continua lá)
+        run: () => {
+          for (const k of ks) if (itemsRef.current[k]?.archived_at === at) update(k, { archived_at: null });
+        },
+      });
     },
     [descendants, update]
   );
@@ -1447,6 +1467,15 @@ export function useNotebook(profileId: string | null) {
   );
 
   // ------------------------------------------------------------ busca no texto
+  /** trecho da busca sem marcas de Markdown ([[ ]], #, - [ ], **) */
+  const cleanSnip = (t: string) =>
+    t
+      .replace(/!?\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, a: string, b?: string) => b || a)
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/(^|\n)\s*(#{1,6}\s+|>\s?|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+\.\s+)/g, '$1')
+      .replace(/(\*\*|__|~~|==|`)/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
   const searchContent = useCallback(
     async (q: string) => {
       const term = q.trim().replace(/[%_,()]/g, ' ').slice(0, 80);
@@ -1460,10 +1489,11 @@ export function useNotebook(profileId: string | null) {
           const live = itemsRef.current[d.id];
           if (!live || live.archived_at) continue;
           const src = live._full ? live : d;
-          const text = `${src.title}\n${src.content || htmlToText(String(src.data?.html || src.data?.synopsis || ''))}`;
-          const at = text.toLowerCase().indexOf(lower);
-          if (at < 0) continue;
-          out.push({ id: d.id, snippet: text.slice(Math.max(0, at - 50), at + 90).replace(/\s+/g, ' ') });
+          // o trecho vem só do corpo (o título já aparece na linha do resultado)
+          const body = src.content || htmlToText(String(src.data?.html || src.data?.synopsis || ''));
+          const at = body.toLowerCase().indexOf(lower);
+          if (at < 0 && !src.title.toLowerCase().includes(lower)) continue;
+          out.push({ id: d.id, snippet: cleanSnip(at >= 0 ? body.slice(Math.max(0, at - 50), at + 90) : body.slice(0, 120)) });
           if (out.length >= 60) break;
         }
         return out;
@@ -1475,7 +1505,7 @@ export function useNotebook(profileId: string | null) {
       if (!rpcErr && Array.isArray(ranked) && ranked.length) {
         return (ranked as { kind: string; id: string; snippet: string }[])
           .filter((r) => r.kind === 'item' && itemsRef.current[r.id])
-          .map((r) => ({ id: r.id, snippet: (r.snippet || '').replace(/\s+/g, ' ').slice(0, 220) }));
+          .map((r) => ({ id: r.id, snippet: cleanSnip(r.snippet || '').slice(0, 220) }));
       }
       const { data } = await supabase
         .from('notebook_items')
@@ -1487,7 +1517,7 @@ export function useNotebook(profileId: string | null) {
       return (data || []).map((r: any) => {
         const text: string = r.content || htmlToText(String(r.data?.html || r.data?.synopsis || ''));
         const at = text.toLowerCase().indexOf(lower);
-        const snippet = at >= 0 ? text.slice(Math.max(0, at - 50), at + 90).replace(/\s+/g, ' ') : '';
+        const snippet = cleanSnip(at >= 0 ? text.slice(Math.max(0, at - 50), at + 90) : text.slice(0, 120));
         return { id: r.id as string, snippet };
       });
     },

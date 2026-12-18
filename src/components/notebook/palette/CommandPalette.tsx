@@ -156,6 +156,9 @@ export function CommandPalette({
       commands.slice(0, 6).forEach((cmd) => out.push({ kind: 'cmd', cmd, group: 'Ações' }));
       return out;
     }
+    // o nome exato de uma ação ("nova nota") vem antes das notas com nome parecido
+    const exact = commands.filter((c) => norm(c.label) === t);
+    exact.forEach((cmd) => out.push({ kind: 'cmd', cmd, group: 'Ações' }));
     live
       .map((i) => ({ i, s: Math.max(fuzzyScore(norm(i.title), t), i.tags.some((g) => g.includes(t.replace(/^#/, ''))) ? 30 : 0) }))
       .filter((r) => r.s > 0)
@@ -174,6 +177,7 @@ export function CommandPalette({
       .slice(0, 8)
       .forEach((h) => out.push({ kind: 'text', item: api.items[h.id], snippet: h.snippet, group: shown.has(h.id) ? 'No texto (também no título)' : 'No texto' }));
     commands
+      .filter((c) => !exact.includes(c))
       .map((c) => ({ c, s: scoreCmd(c) }))
       .filter((r) => r.s > 20)
       .sort((a, b) => b.s - a.s)

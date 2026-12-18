@@ -187,6 +187,10 @@ export default function LoginPage() {
 
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [signupStep, setSignupStep] = useState<1 | 2>(1);
+  // /login?modo=criar abre direto no cadastro (botão "Criar conta" do feed)
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('modo') === 'criar') setMode('signup');
+  }, []);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

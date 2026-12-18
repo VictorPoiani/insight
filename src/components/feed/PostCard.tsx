@@ -508,18 +508,23 @@ export function PostCard({
     }
   }
 
+  const likeBusy = useRef(false);
   async function handleLike() {
     if (!loggedUserProfile) {
       window.location.href = loginHref();
       return;
     }
 
+    // um clique por vez: o próximo espera a resposta do anterior
+    if (likeBusy.current) return;
+    likeBusy.current = true;
     const nextLiked = !hasLiked;
     const nextLikes = nextLiked ? likes + 1 : Math.max(0, likes - 1);
     setHasLiked(nextLiked);
     setLikes(nextLikes);
     if (nextLiked) setLikePulse((n) => n + 1);
     const me = loggedUserProfile;
+    const prevSocial = social;
     patchPostSocial(post.id, me.id, (s) => ({
       ...s,
       likers: nextLiked
@@ -533,6 +538,7 @@ export function PostCard({
     const { data, error } = await supabase.rpc('toggle_post_like', {
       target_post_id: post.id,
     });
+    likeBusy.current = false;
 
     if (!error && data) {
       setHasLiked(Boolean((data as any).liked));
@@ -542,6 +548,8 @@ export function PostCard({
       // Reverte o otimista: a curtida só é gravada pela RPC toggle_post_like
       setHasLiked(!nextLiked);
       setLikes(likes);
+      if (prevSocial) patchPostSocial(post.id, me.id, () => prevSocial);
+      notify('Não foi possível registrar a curtida. Tente de novo.', 'error');
     }
   }
 
@@ -657,32 +665,24 @@ export function PostCard({
     if (!isAdmin) return;
     if (!(await confirmDialog({ message: 'Excluir este Insight? Esta ação não pode ser desfeita.', danger: true }))) return;
 
+    // primeiro o registro; a mídia só é apagada depois que o banco confirmou
+    const { data: gone, error } = await supabase.from('posts').delete().eq('id', post.id).select('id');
+    if (error || !gone?.length) {
+      notify(error ? `Não foi possível excluir o Insight: ${error.message}` : 'Não foi possível excluir o Insight. Tente de novo.', 'error');
+      return;
+    }
+    const del = (r2Key: string) =>
+      fetch('/api/upload/r2', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ r2Key }),
+      }).catch(() => {});
     for (const blk of blocksState) {
-      const keys = [blk.r2Key, ...(blk.carouselImages || []).map((img) => img.r2Key)].filter(Boolean);
-      for (const r2Key of keys) {
-        fetch('/api/upload/r2', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ r2Key }),
-        }).catch(() => {});
-      }
-      if (Array.isArray(blk.mindMapNodes)) {
-        for (const node of blk.mindMapNodes) {
-          if (node.r2Key) {
-            fetch('/api/upload/r2', {
-              method: 'DELETE',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ r2Key: node.r2Key }),
-            }).catch(() => {});
-          }
-        }
-      }
+      const keys = [blk.r2Key, ...(blk.carouselImages || []).map((img) => img.r2Key)].filter(Boolean) as string[];
+      keys.forEach(del);
+      if (Array.isArray(blk.mindMapNodes)) for (const node of blk.mindMapNodes) if (node.r2Key) del(node.r2Key);
     }
-
-    const { error } = await supabase.from('posts').delete().eq('id', post.id);
-    if (!error && onDelete) {
-      onDelete(post.id);
-    }
+    onDelete?.(post.id);
   }
 
   // Imagens do post em tela cheia (na ordem em que aparecem)
@@ -1396,6 +1396,7 @@ export function PostCard({
         <NsfwGate active={isNsfw && !isPostOwner}>
         <div className="relative" onPointerUp={onContentPointerUp}>
         <HeartBurst show={burst} />
+        <LongPostFold enabled={variant !== 'detail'}>
         {hasRichBlocks ? (
         <div className="notion-content mt-4 grid grid-cols-12 gap-3 text-sm sm:text-base lg:text-[17px] lg:leading-[1.75] text-primary leading-relaxed items-start break-words">
           {groupMediaRuns(blocksState).map((item) => {
@@ -1452,6 +1453,7 @@ export function PostCard({
           )}
         </>
       )}
+        </LongPostFold>
         </div>
         </NsfwGate>
       )}
@@ -1490,7 +1492,7 @@ export function PostCard({
 
       {/* Barra de Ações (Responsiva para Mobile e Desktop) */}
       <div className="mt-4 pt-3 flex items-center justify-between gap-2 text-xs text-secondary">
-        <div className="flex items-center gap-5 sm:gap-6">
+        <div className="insight-actions flex items-center gap-5 sm:gap-6">
           {variant === 'detail' ? (
             <button
               type="button"
@@ -1533,7 +1535,7 @@ export function PostCard({
               }`}
             >
               <Repeat2 className="w-4 h-4" />
-              <span key={reposts} className="insight-count-roll tabular-nums">{reposts}</span>
+              <span key={`reposts-${reposts}`} className="insight-count-roll tabular-nums">{reposts}</span>
             </button>
             {repostMenu && (
               <>
@@ -1577,8 +1579,8 @@ export function PostCard({
               hasLiked ? 'text-accent font-semibold' : 'hover:text-primary'
             }`}
           >
-            <Heart key={likePulse} className={`w-4 h-4 ${hasLiked ? 'fill-accent text-accent' : ''} ${likePulse ? 'insight-like-pop' : ''}`} />
-            <span key={likes} className="insight-count-roll tabular-nums">{likes}</span>
+            <Heart key={`pulse-${likePulse}`} className={`w-4 h-4 ${hasLiked ? 'fill-accent text-accent' : ''} ${likePulse ? 'insight-like-pop' : ''}`} />
+            <span key={`likes-${likes}`} className="insight-count-roll tabular-nums">{likes}</span>
           </button>
 
           <ReactionButton mine={social?.myReaction ?? null} onReact={(r) => void handleReact(r)} />
@@ -1697,5 +1699,46 @@ export function PostCard({
       />
 
     </article>
+  );
+}
+
+/** Post muito longo no feed: recolhe e mostra "Ler mais" (na página do post fica inteiro). */
+function LongPostFold({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [tall, setTall] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setTall(el.scrollHeight > 720));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [enabled]);
+  const folded = enabled && tall && !open;
+  return (
+    <div className="relative">
+      <div ref={ref} style={folded ? { maxHeight: 560, overflow: 'hidden' } : undefined}>
+        {children}
+      </div>
+      {folded && (
+        <div className="absolute inset-x-0 bottom-0 h-28 flex items-end justify-center bg-gradient-to-t from-background via-background/85 to-transparent">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(true);
+            }}
+            className="mb-1 px-4 py-2 rounded-full bg-elevated border border-border text-xs font-bold text-primary shadow-md hover:border-accent/60"
+          >
+            Ler mais
+          </button>
+        </div>
+      )}
+      {enabled && tall && open && (
+        <button type="button" onClick={() => setOpen(false)} className="mt-2 text-xs font-semibold text-accent hover:underline">
+          Recolher
+        </button>
+      )}
+    </div>
   );
 }

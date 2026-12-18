@@ -526,6 +526,8 @@ export function ProfileHeader({
 
   // Estados de Sessão e Follows
   const [loggedUserProfile, setLoggedUserProfile] = useState<Profile | null>(null);
+  // a sessão ainda está carregando: "Seguir" espera (antes mandava a pessoa logada para /login)
+  const [viewerResolved, setViewerResolved] = useState(false);
   const { hasAccess: hasNitroAccess, viewer: nitroViewer } = useNitro();
   const isOwnProfile = Boolean(nitroViewer && nitroViewer.id === profile.id);
   const [shareProfileOpen, setShareProfileOpen] = useState(false);
@@ -788,10 +790,11 @@ export function ProfileHeader({
       setIsFollowingProfile(Boolean(followRow));
     }
 
-    loadSessionAndFollowState();
+    loadSessionAndFollowState().finally(() => setViewerResolved(true));
   }, [profile.id, refreshTotalFollowersCount, supabase]);
 
   async function handleFollowOrSubscribeClick() {
+    if (!viewerResolved) return;
     // 1. Visitante sem conta é enviado para /login
     if (!loggedUserProfile) {
       window.location.href = '/login';
@@ -1570,7 +1573,8 @@ export function ProfileHeader({
             {loggedUserProfile?.id !== profile.id ? (
               <button
                 type="button"
-                disabled={followLoading}
+                disabled={followLoading || !viewerResolved}
+                aria-busy={!viewerResolved || undefined}
                 onClick={handleFollowOrSubscribeClick}
                 className={`px-4 py-1.5 rounded-full font-bold text-xs transition-colors flex items-center gap-1.5 shadow-md whitespace-nowrap shrink-0 ${isFollowingOrSubscribed
                     ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/25'

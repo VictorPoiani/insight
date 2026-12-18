@@ -11,6 +11,7 @@ import { entryLook } from '@/lib/notebook/entries';
 import type { PublicEntry } from '@/lib/notebook/publication';
 import { Glyph } from '../icons/Glyph';
 import './publication.css';
+import { sanitizePublicHtml } from '@/lib/notebook/publicHtml';
 
 export function PublicationView({
   title,
@@ -80,7 +81,8 @@ export function PublicationView({
   }, [html, entries]);
 
   // mesmo objeto entre renders: senão o React reescreve o texto e perde a seleção
-  const inner = useMemo(() => ({ __html: html }), [html]);
+  // limpo também aqui: o HTML vem do banco e pode não ter passado pela publicação
+  const inner = useMemo(() => ({ __html: sanitizePublicHtml(html) }), [html]);
   const e = pop ? entries[pop.id] : null;
   const look = e ? entryLook({ kind: e.kind as never, category: e.category as never }) : null;
 

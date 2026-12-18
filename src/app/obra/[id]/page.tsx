@@ -16,7 +16,8 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const d = await loadWork((await params).id);
-  if (!d) return { title: 'Obra · Insight' };
+  // obra que não existe: 404 já nos metadados (antes do streaming, que fixava o 200)
+  if (!d) notFound();
   const by = d.author?.display_name || d.author?.username || '';
   const description = (d.work.synopsis || `${kindDef(d.work.kind).label}${by ? ` de ${by}` : ''} no Insight.`).slice(0, 300);
   return {

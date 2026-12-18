@@ -321,3 +321,13 @@ body {
 }
 /* atalho J/K: realce do post em destaque */
 .insight-kbd-focus { box-shadow: inset 3px 0 0 var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); transition: box-shadow 0.2s, background 0.2s; }
+
+/* barra de ações do post no toque: área de toque de ~44px sem mudar o desenho */
+@media (pointer: coarse) {
+  .insight-actions > button,
+  .insight-actions > a,
+  .insight-actions > div > button { position: relative; }
+  .insight-actions > button::after,
+  .insight-actions > a::after,
+  .insight-actions > div > button::after { content: ''; position: absolute; inset: -10px -10px; }
+}

@@ -543,7 +543,8 @@ function RichBlockEditable({
       ref={ref}
       contentEditable
       suppressContentEditableWarning
-      spellCheck={spellCheckEnabled && block.type !== 'code'}
+      // o corretor do navegador fica sempre ligado (não envia nada); o botão liga só a revisão externa
+      spellCheck={block.type !== 'code'}
       lang="pt-BR"
       data-placeholder={placeholder}
       onFocus={onFocus}
@@ -678,9 +679,8 @@ export function PostComposer({
     nodeId: string;
   } | null>(null);
 
-  // no Sonnet (notas privadas) o corretor externo só liga com um clique: ele envia o texto a um serviço de fora
-  const inNotebook = !!embedded || !!draftScopeOverride?.startsWith('notebook:');
-  const [spellCheckEnabled, setSpellCheckEnabled] = useState(!inNotebook);
+  // a revisão externa (LanguageTool) envia o texto a um serviço de fora: só liga com um clique
+  const [spellCheckEnabled, setSpellCheckEnabled] = useState(false);
   const [writingIssues, setWritingIssues] = useState<WritingIssue[]>([]);
   const [ignoredIssues, setIgnoredIssues] = useState<Set<string>>(new Set());
   const [checkingGrammar, setCheckingGrammar] = useState(false);
@@ -2041,7 +2041,7 @@ export function PostComposer({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            title={inNotebook ? 'Corretor ortográfico e de sintaxe (envia o texto ao LanguageTool para revisar)' : 'Ativar/Desativar Corretor Ortográfico e de Sintaxe'}
+            title={spellCheckEnabled ? 'Desligar a revisão de ortografia e sintaxe' : 'Revisar ortografia e sintaxe (o texto é enviado ao LanguageTool, um serviço externo)'}
             onClick={() => setSpellCheckEnabled(!spellCheckEnabled)}
             className={`px-2 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors mr-1 ${
               spellCheckEnabled

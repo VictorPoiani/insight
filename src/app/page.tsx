@@ -316,6 +316,74 @@ function CommunityHomeFeed() {
     setLoadingMore(false);
   }, [posts, postsHasMore, profilesMap, supabase, fillAuthors]);
 
+  // seguir/bloquear em outro lugar (menu do post, perfil): atualiza quem eu sigo
+  useEffect(() => {
+    const me = loggedProfile?.id;
+    if (!me) return;
+    const on = async () => {
+      const { data } = await supabase.from('follows').select('following_id').eq('follower_id', me);
+      if (data) setFollowingIds(new Set(data.map((r) => r.following_id)));
+    };
+    window.addEventListener('insight:follows-changed', on);
+    return () => window.removeEventListener('insight:follows-changed', on);
+  }, [loggedProfile?.id, supabase]);
+
+  // ---------------------------------------------------- aba Seguindo
+  // consulta própria (só de quem eu sigo), em vez de filtrar o feed geral
+  const [followPosts, setFollowPosts] = useState<Post[] | null>(null);
+  const [followHasMore, setFollowHasMore] = useState(true);
+  const followLoadingRef = useRef(false);
+  const followKey = Array.from(followingIds).sort().join(',');
+  const followAuthors = useMemo(() => {
+    const ids = [...followingIds];
+    if (loggedProfile?.id) ids.push(loggedProfile.id);
+    return ids.slice(0, 300);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followKey, loggedProfile?.id]);
+  const loadFollowPage = useCallback(
+    async (reset: boolean) => {
+      if (followLoadingRef.current) return;
+      if (!followAuthors.length) {
+        setFollowPosts([]);
+        setFollowHasMore(false);
+        return;
+      }
+      followLoadingRef.current = true;
+      setLoadingMore(true);
+      const cur = reset ? [] : followPosts || [];
+      const oldest = cur.reduce<string | null>((m, p) => (!m || p.created_at < m ? p.created_at : m), null);
+      const list = followAuthors.join(',');
+      let q = supabase.from('posts').select('*').or(`profile_id.in.(${list}),author_id.in.(${list})`);
+      if (oldest) q = q.lt('created_at', oldest);
+      const { data, error } = await q.order('created_at', { ascending: false }).limit(POSTS_PAGE);
+      followLoadingRef.current = false;
+      setLoadingMore(false);
+      if (error) {
+        if (reset) setFollowPosts([]);
+        setFollowHasMore(false);
+        return;
+      }
+      const page = (data as Post[] | null) || [];
+      const map = { ...profilesMap };
+      await fillAuthors(page, map);
+      setProfilesMap(map);
+      setFollowPosts((prev) => {
+        const base = reset ? [] : prev || [];
+        const seen = new Set(base.map((p) => p.id));
+        return [...base, ...page.filter((p) => !seen.has(p.id) && resolvePostVisibility(p) === 'public')];
+      });
+      setFollowHasMore(page.length === POSTS_PAGE);
+    },
+    [followAuthors, followPosts, profilesMap, supabase, fillAuthors]
+  );
+  useEffect(() => {
+    if (activeTab !== 'following' || loading) return;
+    setFollowPosts(null);
+    setFollowHasMore(true);
+    void loadFollowPage(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, loading, followAuthors]);
+
   // Insight publicado fora do compositor (ex.: repost com comentário) recarrega o feed
   useEffect(() => {
     const onCreated = () => void loadExploreData();
@@ -328,8 +396,9 @@ function CommunityHomeFeed() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
-      loadExploreData();
+    } = supabase.auth.onAuthStateChange((event) => {
+      // o evento inicial e as renovações de token não mudam quem está logado (o feed já carregou acima)
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') loadExploreData();
     });
 
     return () => {
@@ -414,7 +483,8 @@ function CommunityHomeFeed() {
 
   const myBlocks = useMyBlocks(loggedProfile?.id ?? null);
   const filteredPosts = useMemo(() => {
-    return posts.filter((post) => {
+    const base = activeTab === 'following' ? followPosts || [] : posts;
+    return base.filter((post) => {
       const ownerId = post.profile_id || post.author_id;
       const author = profilesMap[ownerId];
       // contas silenciadas ou bloqueadas não aparecem no feed
@@ -441,7 +511,7 @@ function CommunityHomeFeed() {
         author?.display_name?.toLowerCase().includes(query)
       );
     });
-  }, [posts, profilesMap, activeTab, followingIds, loggedProfile, selectedTag, query, myBlocks]);
+  }, [posts, followPosts, profilesMap, activeTab, followingIds, loggedProfile, selectedTag, query, myBlocks]);
 
   // ---------------------------------------------------- notícias no Para você
   // Só temas que a pessoa segue; a aba Notícias mostra todos.
@@ -521,8 +591,8 @@ function CommunityHomeFeed() {
   // com filtro (tema, Seguindo, busca) sobram poucos posts: busca mais páginas sozinho (até 10)
   const autoFill = useRef<{ key: string; pages: number }>({ key: '', pages: 0 });
   useEffect(() => {
-    if (loading || loadingMore || !postsHasMore) return;
-    const filtered = Boolean(selectedTag || query || activeTab === 'following');
+    if (loading || loadingMore || !postsHasMore || activeTab === 'following') return;
+    const filtered = Boolean(selectedTag || query);
     if (!filtered || filteredPosts.length >= 8) return;
     const key = `${activeTab}|${selectedTag}|${query}`;
     if (autoFill.current.key !== key) autoFill.current = { key, pages: 0 };
@@ -797,6 +867,24 @@ function CommunityHomeFeed() {
           </div>
         )}
       </header>
+
+      {/* Visitante sem conta: o que é o Insight e como entrar */}
+      {!loading && !loggedProfile && (
+        <section className="mx-4 sm:mx-6 mt-4 p-5 rounded-2xl border border-border bg-surface" aria-label="Boas-vindas">
+          <p className="text-base font-black text-primary">Bem-vindo ao Insight*</p>
+          <p className="mt-1 text-sm text-secondary leading-relaxed">
+            Uma comunidade de quem escreve: publique ideias e textos, acompanhe obras capítulo a capítulo e organize sua escrita no Sonnet.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link href="/login?modo=criar" className="px-4 py-2 rounded-full bg-accent text-white text-sm font-bold hover:bg-accent-hover">
+              Criar conta
+            </Link>
+            <Link href="/login" className="px-4 py-2 rounded-full border border-border text-sm font-bold text-primary hover:border-accent/60">
+              Entrar
+            </Link>
+          </div>
+        </section>
+      )}
 
       {/* Novos posts chegaram: pílula flutuante logo abaixo do cabeçalho */}
       {freshPosts.length > 0 && (activeTab === 'for_you' || activeTab === 'following') && (
@@ -1128,7 +1216,11 @@ function CommunityHomeFeed() {
             </section>
           )}
 
-          {filteredPosts.length === 0 && !mixNews ? (
+          {activeTab === 'following' && followPosts === null ? (
+            <div className="py-16 grid place-items-center">
+              <AsteriskLoader size="sm" label="Carregando quem você segue..." />
+            </div>
+          ) : filteredPosts.length === 0 && !mixNews ? (
             <div className="py-16 px-6 text-center space-y-2">
               <p className="text-sm font-bold text-primary">
                 {activeTab === 'following'
@@ -1189,7 +1281,10 @@ function CommunityHomeFeed() {
               })}
               {progressiveFeed.hasMore && <div ref={progressiveFeed.sentinelRef} className="h-24" aria-hidden />}
               {/* acabou o que está carregado: busca a próxima página no servidor */}
-              {!progressiveFeed.hasMore && postsHasMore && <LoadMoreSentinel onVisible={() => void loadMorePosts()} loading={loadingMore} />}
+              {!progressiveFeed.hasMore &&
+                (activeTab === 'following'
+                  ? followHasMore && followPosts !== null && <LoadMoreSentinel onVisible={() => void loadFollowPage(false)} loading={loadingMore} />
+                  : postsHasMore && <LoadMoreSentinel onVisible={() => void loadMorePosts()} loading={loadingMore} />)}
               {!progressiveFeed.hasMore && !postsHasMore && posts.length > POSTS_PAGE && (
                 <p className="py-10 text-center text-xs text-muted">Você chegou ao começo do Insight.</p>
               )}

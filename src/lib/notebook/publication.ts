@@ -10,7 +10,7 @@
  * Depois de montar, uma checagem final recusa qualquer resto de segredo; o
  * banco repete a checagem ao gravar a publicação.
  */
-import DOMPurify from 'isomorphic-dompurify';
+import { sanitizePublicHtml } from './publicHtml';
 import { renderMarkdown } from './markdown';
 import { buildArticle, referenceHtml } from './articleRender';
 import { articleData } from './article';
@@ -78,11 +78,8 @@ function publicChapterHtml(html: string, entries: PublicationInput['entries']): 
   return s;
 }
 
-const ALLOWED_TAGS = ['p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'mark', 'sub', 'sup', 'small', 'code', 'pre', 'blockquote', 'ul', 'ol', 'li', 'a', 'span', 'div', 'img', 'figure', 'figcaption', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'section', 'header'];
-const ALLOWED_ATTR = ['href', 'src', 'alt', 'title', 'class', 'data-ref', 'data-kind', 'data-layout', 'data-width', 'colspan', 'rowspan', 'start', 'id', 'loading'];
-
 function sanitize(html: string): string {
-  const clean = DOMPurify.sanitize(html.replace(/<svg[\s\S]*?<\/svg>/gi, ''), { ALLOWED_TAGS, ALLOWED_ATTR, ALLOW_DATA_ATTR: false });
+  const clean = sanitizePublicHtml(html);
   // ligações internas ([[nota]]) viram texto: as notas não são públicas
   return clean.replace(/<a[^>]*class="nb-wikilink[^"]*"[^>]*>([\s\S]*?)<\/a>/gi, '$1');
 }

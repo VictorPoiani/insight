@@ -26,8 +26,15 @@ function ensure(viewerId: string | null) {
     return state.loaded;
   }
   state.loaded = (async () => {
-    const { data } = await createClient().from('profile_blocks').select('blocked_id, kind').eq('blocker_id', viewerId);
-    for (const r of (data as { blocked_id: string; kind: BlockKind }[] | null) || []) state.map.set(r.blocked_id, r.kind);
+    const { data, error } = await createClient().from('profile_blocks').select('blocked_id, kind').eq('blocker_id', viewerId);
+    // falha de rede: não guarda "ninguém bloqueado"; a próxima tela tenta de novo
+    if (error) {
+      state.loaded = null;
+      return;
+    }
+    const map = new Map<string, BlockKind>();
+    for (const r of (data as { blocked_id: string; kind: BlockKind }[] | null) || []) map.set(r.blocked_id, r.kind);
+    state.map = map;
     emit();
   })();
   return state.loaded;
@@ -50,14 +57,18 @@ export function useMyBlocks(viewerId: string | null) {
 /** Silenciar, bloquear ou desfazer (kind = null). */
 export async function setProfileBlock(viewerId: string, targetId: string, kind: BlockKind | null) {
   const prev = state.map.get(targetId) ?? null;
-  if (kind) state.map.set(targetId, kind);
-  else state.map.delete(targetId);
-  emit();
+  // mapa novo a cada mudança: quem usa useMemo com ele recalcula
+  const set = (k: BlockKind | null) => {
+    const map = new Map(state.map);
+    if (k) map.set(targetId, k);
+    else map.delete(targetId);
+    state.map = map;
+    emit();
+  };
+  set(kind);
   const { error } = await createClient().rpc('set_profile_block', { p_target: targetId, p_kind: kind });
   if (error) {
-    if (prev) state.map.set(targetId, prev);
-    else state.map.delete(targetId);
-    emit();
+    set(prev);
     return false;
   }
   if (kind === 'block') window.dispatchEvent(new CustomEvent('insight:follows-changed'));

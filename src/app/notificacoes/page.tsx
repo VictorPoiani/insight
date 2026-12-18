@@ -373,7 +373,8 @@ export default function NotificationsPage() {
         return {
           icon: Bell,
           iconClass: 'text-accent',
-          actionText: 'interagiu com você',
+          // avisos do sistema (e tipos novos) trazem a própria mensagem
+          actionText: n.message || 'interagiu com você',
         };
     }
   }

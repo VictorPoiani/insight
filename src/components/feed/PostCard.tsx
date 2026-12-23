@@ -86,6 +86,8 @@ interface PostCardProps {
   repliesCountOverride?: number;
   /** Ação do botão de respostas no modo 'detail' (ex.: focar o composer). */
   onReplyClick?: () => void;
+  /** a página já avisou (uma vez) que o autor foi silenciado/bloqueado: sem faixa por post */
+  blockNoticeShown?: boolean;
 }
 
 // HTML de usuário passa pelo DOMPurify (lista branca); o filtro por regex anterior era contornável
@@ -177,6 +179,7 @@ export function PostCard({
   variant = 'feed',
   repliesCountOverride,
   onReplyClick,
+  blockNoticeShown = false,
 }: PostCardProps) {
   const supabase = createClient();
   const articleRef = useRef<HTMLElement>(null);
@@ -571,6 +574,7 @@ export function PostCard({
     if (repostError || !repostData) {
       setHasReposted(!nextReposted);
       setReposts(reposts);
+      notify('Não foi possível repostar agora. Tente de novo.', 'error');
       return;
     }
 
@@ -730,7 +734,7 @@ export function PostCard({
     return null;
   }
   // autor silenciado/bloqueado por quem vê: post recolhido (dá para mostrar)
-  if (blockKind && !revealBlocked && variant === 'feed') {
+  if (blockKind && !revealBlocked && !blockNoticeShown && variant === 'feed') {
     return (
       <div className="px-4 sm:px-6 py-3 border-b border-border flex items-center justify-between gap-3 text-xs text-muted">
         <span className="flex items-center gap-1.5 min-w-0">
@@ -1629,7 +1633,7 @@ export function PostCard({
                 aria-label="Mais opções"
                 aria-haspopup="menu"
                 aria-expanded={moreOpen}
-                className="p-1.5 rounded-lg text-muted hover:text-primary hover:bg-elevated transition-colors"
+                className="insight-touch p-1.5 rounded-lg text-muted hover:text-primary hover:bg-elevated transition-colors"
               >
                 <MoreHorizontal className="w-4 h-4" />
               </button>

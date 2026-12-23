@@ -812,18 +812,26 @@ export function ProfileHeader({
 
     try {
       if (isFollowingProfile) {
-        await supabase
+        const { error } = await supabase
           .from('follows')
           .delete()
           .eq('follower_id', loggedUserProfile.id)
           .eq('following_id', profile.id);
+        if (error) {
+          notify('Não foi possível deixar de seguir agora. Tente de novo.', 'error');
+          return;
+        }
 
         setIsFollowingProfile(false);
       } else {
-        await supabase.from('follows').insert({
+        const { error } = await supabase.from('follows').insert({
           follower_id: loggedUserProfile.id,
           following_id: profile.id,
         });
+        if (error && !/23505|duplicate/i.test(`${(error as { code?: string }).code || ''} ${error.message}`)) {
+          notify('Não foi possível seguir agora. Tente de novo.', 'error');
+          return;
+        }
 
         setIsFollowingProfile(true);
 
@@ -1653,14 +1661,13 @@ export function ProfileHeader({
           </p>
         )}
 
-        <div className="mt-2.5 flex items-center gap-1.5 text-xs font-bold text-[#00ccff]">
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span>
-            {isFounderProfile || profile.role === 'admin'
-              ? 'Conta Verificada · Fundador'
-              : 'Conta Verificada · Equipe'}
-          </span>
-        </div>
+        {/* selo da equipe: só fundador, administradores e moderadores (antes aparecia em todo perfil) */}
+        {(isFounderProfile || profile.role === 'admin' || profile.role === 'moderator') && (
+          <div className="mt-2.5 flex items-center gap-1.5 text-xs font-bold text-[#00ccff]">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>{isFounderProfile ? 'Conta Verificada · Fundador' : 'Conta Verificada · Equipe'}</span>
+          </div>
+        )}
 
         {/* Card Expansível: Edição de Perfil */}
         {isAdmin && expandEdit && (

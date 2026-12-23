@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { createClient } from '@/lib/supabase/client';
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import './release.css';
 
@@ -116,8 +117,21 @@ export function ReleaseNotesModal() {
     } catch {
       /* sem armazenamento: mostra */
     }
-    const t = setTimeout(() => setOpen(true), 450);
-    return () => clearTimeout(t);
+    // só para quem já tinha conta: visitante e conta nova (menos de 2 dias) não têm "novidades" a ver
+    let alive = true;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    void createClient()
+      .auth.getSession()
+      .then(({ data }) => {
+        const created = data.session?.user?.created_at ? Date.parse(data.session.user.created_at) : NaN;
+        if (!alive || !data.session || !(Date.now() - created > 2 * 86400000)) return;
+        t = setTimeout(() => setOpen(true), 450);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      if (t) clearTimeout(t);
+    };
   }, []);
 
   const close = useCallback(() => {

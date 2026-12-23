@@ -38,10 +38,11 @@ export async function middleware(request: NextRequest) {
   );
 
   // Apenas sincroniza a sessão sem travar a navegação pública
+  // no máximo 2,5 s: o Supabase lento não pode segurar a página
   try {
-    await supabase.auth.getUser();
+    await Promise.race([supabase.auth.getUser(), new Promise((r) => setTimeout(r, 2500))]);
   } catch {
-    // rede do Supabase fora: segue sem renovar
+    // rede do Supabase fora ou cookie inválido: segue sem renovar
   }
 
   return supabaseResponse;

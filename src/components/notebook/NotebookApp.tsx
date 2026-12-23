@@ -756,10 +756,11 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
 
   // renomear atualiza [[links]] das outras notas
   const rename = useCallback(
-    async (id: string, title: string) => {
+    async (id: string, title: string, from?: string) => {
       const cur = api.items[id];
       if (!cur) return;
-      const old = cur.title;
+      // (o título já vai sendo gravado enquanto se digita: "from" é o de antes de começar)
+      const old = from ?? cur.title;
       const wanted = title.slice(0, 200).trim() || 'Sem título';
       // irmãos com o mesmo nome confundem os [[links]]: vira "Título 2", "Título 3"…
       const taken = new Set(
@@ -1105,7 +1106,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   const renderSplitItem = (it: NotebookItem) => {
     if (it.template === 'canvas')
       return <CanvasStudio key={`split-${it.id}-${rk(it.id)}`} item={it} api={api} path={[]} onOpen={open} onRename={(t) => void rename(it.id, t)} role={viewer.role} level={viewer.contributor_level} entriesApi={entriesApi} onOpenEntry={readMore} />;
-    if (it.template === 'sheet') return <SheetStudio key={`split-${it.id}-${rk(it.id)}`} item={it} api={api} onRename={(t) => void rename(it.id, t)} />;
+    if (it.template === 'sheet') return <SheetStudio key={`split-${it.id}`} item={it} api={api} onRename={(t) => void rename(it.id, t)} />;
     if (it.template === 'map')
       return <MapStudio key={`split-${it.id}-${rk(it.id)}`} item={it} api={api} path={[]} onOpen={open} onRename={(t) => void rename(it.id, t)} role={viewer.role} level={viewer.contributor_level} />;
     if (it.template === 'mindmap' && NOTEBOOK_FEATURES.studio)
@@ -1742,7 +1743,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
             )}
 
             {shown === 'note' && active?._full && active.template === 'sheet' && (
-              <SheetStudio key={`${active.id}-${rk(active.id)}`} item={active} api={api} onRename={(t) => void rename(active.id, t)} />
+              <SheetStudio key={active.id} item={active} api={api} onRename={(t) => void rename(active.id, t)} />
             )}
 
             {shown === 'note' && active?._full && active.template === 'canvas' && (
@@ -1848,7 +1849,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                     </div>
 
                     {/* título */}
-                    {active.template !== 'codex' && active.template !== 'article' && <TitleInput key={`t-${active.id}`} item={active} focusNew={focusNewTitle} onRename={(t) => void rename(active.id, t)} />}
+                    {active.template !== 'codex' && active.template !== 'article' && <TitleInput key={`t-${active.id}`} item={active} focusNew={focusNewTitle} onRename={(t, from) => void rename(active.id, t, from)} onDraft={(t) => api.update(active.id, { title: t })} />}
                     {active.published_post_id && (
                       <a href={`/post/${active.published_post_id}`} target="_blank" className="inline-flex items-center gap-1 mb-4 text-[11px] font-semibold text-purple-400 hover:underline">
                         <Sparkles className="w-3 h-3" /> publicado no Insight
@@ -2344,9 +2345,30 @@ function ShortcutList() {
   );
 }
 
-function TitleInput({ item, onRename, focusNew }: { item: NotebookItem; onRename: (t: string) => void; focusNew?: React.MutableRefObject<string | null> }) {
+function TitleInput({ item, onRename, onDraft, focusNew }: { item: NotebookItem; onRename: (t: string, from?: string) => void; onDraft?: (t: string) => void; focusNew?: React.MutableRefObject<string | null> }) {
   const [v, setV] = useState(item.title);
   const ref = useRef<HTMLInputElement>(null);
+  // grava enquanto digita (recarregar ou fechar a aba com o foco no título não perde nada);
+  // ao sair do campo, o renomear completo (nome repetido, [[links]] das outras notas)
+  const startTitle = useRef(item.title);
+  const draftT = useRef<number | null>(null);
+  const draftV = useRef<string | null>(null);
+  const onDraftRef = useRef(onDraft);
+  onDraftRef.current = onDraft;
+  const flushDraft = useCallback(() => {
+    if (draftT.current != null) window.clearTimeout(draftT.current);
+    draftT.current = null;
+    const t = draftV.current;
+    draftV.current = null;
+    if (t != null) onDraftRef.current?.(t);
+  }, []);
+  useEffect(() => {
+    window.addEventListener('pagehide', flushDraft);
+    return () => {
+      window.removeEventListener('pagehide', flushDraft);
+      flushDraft();
+    };
+  }, [flushDraft]);
   // título mudou em outro lugar: só atualiza se o escritor não estiver digitando nele
   useEffect(() => {
     if (document.activeElement !== ref.current) setV(item.title);
@@ -2370,17 +2392,39 @@ function TitleInput({ item, onRename, focusNew }: { item: NotebookItem; onRename
     <input
       ref={ref}
       value={v}
-      onChange={(e) => setV(e.target.value.slice(0, 200))}
+      onFocus={() => {
+        startTitle.current = item.title;
+      }}
+      onChange={(e) => {
+        const nv = e.target.value.slice(0, 200);
+        setV(nv);
+        const t = nv.trim();
+        if (!t || !onDraft) return;
+        draftV.current = t;
+        if (draftT.current != null) window.clearTimeout(draftT.current);
+        draftT.current = window.setTimeout(flushDraft, 400);
+      }}
       onBlur={() => {
+        if (draftT.current != null) window.clearTimeout(draftT.current);
+        draftT.current = null;
+        draftV.current = null;
+        const from = startTitle.current;
         if (cancelled.current) {
           cancelled.current = false;
+          // Esc: volta ao nome de antes (o rascunho já gravado é desfeito)
+          if (item.title !== from) onDraft?.(from);
           return;
         }
         const t = v.trim();
-        // título apagado volta para o nome atual
-        if (!t) return setV(item.title);
-        if (t !== item.title) onRename(t);
+        // título apagado volta para o nome de antes
+        if (!t) {
+          setV(from);
+          if (item.title !== from) onDraft?.(from);
+          return;
+        }
+        if (t !== from || t !== item.title) onRename(t, from);
         if (t !== v) setV(t);
+        startTitle.current = t;
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
@@ -2394,7 +2438,7 @@ function TitleInput({ item, onRename, focusNew }: { item: NotebookItem; onRename
         if (e.key === 'Escape') {
           e.stopPropagation();
           cancelled.current = true;
-          setV(item.title);
+          setV(startTitle.current);
           (e.target as HTMLInputElement).blur();
         }
       }}

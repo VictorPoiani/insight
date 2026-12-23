@@ -15,7 +15,8 @@
   --nb-ink-3: color-mix(in srgb, var(--muted) 80%, var(--primary) 20%);
   --nb-hl: var(--accent);
   --nb-hl-soft: var(--accent-soft);
-  --nb-link: color-mix(in srgb, color-mix(in srgb, var(--accent) 75%, #a78bfa 25%) 88%, var(--primary) 12%);
+  /* um pouco da cor do texto: contraste ≥4,5:1 nos temas claro e escuro */
+  --nb-link: color-mix(in srgb, color-mix(in srgb, color-mix(in srgb, var(--accent) 75%, #a78bfa 25%) 88%, var(--primary) 12%) 78%, var(--nb-ink) 22%);
   /* cor de destaque para texto sobre o fundo suave de destaque (contraste) */
   --nb-hl-ink: color-mix(in srgb, var(--accent) 72%, var(--primary) 28%);
   --nb-ribbon: 52px;
@@ -165,7 +166,7 @@
   height: 32px;
   max-width: 200px;
   /* muitas abas: rolam na barra em vez de virarem só uma letra */
-  min-width: 96px;
+  min-width: 120px;
   flex-shrink: 1;
   padding: 0 8px 0 10px;
   border-radius: 9px 9px 0 0;
@@ -3680,7 +3681,7 @@ a.nb-cv-credit:hover { color: var(--nb-ink-2); text-decoration: underline; text-
 @media (pointer: coarse) {
   .nb-tree-row { height: 40px; }
   :where(.nb-app :is(button, [role='button']):not(.nb-seg button, .nb-ribbon-btn, .nb-sh-c)) { position: relative; }
-  :where(.nb-app :is(button, [role='button']):not(.nb-seg button, .nb-ribbon-btn, .nb-sh-c))::after { content: ''; position: absolute; inset: -7px -3px; }
+  :where(.nb-app :is(button, [role='button']):not(.nb-seg button, .nb-ribbon-btn, .nb-sh-c))::after { content: ''; position: absolute; inset: -8px -6px; }
   .nb-seg button { min-height: 34px; }
   :where(.nb-app) input[type='checkbox'] { width: 20px; height: 20px; }
 }
@@ -3691,6 +3692,11 @@ a.nb-cv-credit:hover { color: var(--nb-ink-2); text-decoration: underline; text-
    botões da barra com alvo de 44px e a barra de formatação mostra que rola */
 @media (max-width: 767px) {
   .nb-app[data-kb='true'] .nb-ribbon { display: none; }
-  .nb-ribbon-btn { width: 40px; min-width: 32px; flex-shrink: 1; height: 44px; }
+  /* muitos botões: a barra rola de lado em vez de espremer cada um abaixo de 40px */
+  .nb-ribbon { overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
+  .nb-ribbon::-webkit-scrollbar { display: none; }
+  .nb-ribbon-btn { width: 44px; min-width: 42px; flex-shrink: 0; height: 44px; }
+  .nb-ribbon > :first-child { margin-left: auto; }
+  .nb-ribbon > :last-child { margin-right: auto; }
   .nb-rich-toolbar { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 }

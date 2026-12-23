@@ -129,14 +129,31 @@ export function SheetStudio({ item, api, onRename }: { item: NotebookItem; api: 
 
   // ------------------------------------------------------------ salvar
   const first = useRef(true);
+  const adopted = useRef(false);
+  const lastOut = useRef(JSON.stringify((item.data as Record<string, unknown>)?.sheet ?? null));
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
-    api.update(item.id, { data: { ...(item.data || {}), sheet: data }, content: sheetToMarkdown(data) }, { debounce: 500 });
+    if (adopted.current) {
+      adopted.current = false;
+      return;
+    }
+    const sheet = data;
+    lastOut.current = JSON.stringify(sheet);
+    api.update(item.id, { data: { ...(item.data || {}), sheet }, content: sheetToMarkdown(sheet) }, { debounce: 500, fresh: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
+  // outra aba gravou a planilha: troca os dados sem remontar (a célula em edição continua)
+  const extSheet = (item.data as Record<string, unknown>)?.sheet;
+  useEffect(() => {
+    const j = JSON.stringify(extSheet ?? null);
+    if (j === lastOut.current) return;
+    lastOut.current = j;
+    adopted.current = true;
+    setData(readSheet(extSheet));
+  }, [extSheet]);
 
   const commit = useCallback((next: SheetData | ((d: SheetData) => SheetData)) => {
     setData((prev) => {

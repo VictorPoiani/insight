@@ -47,10 +47,14 @@ interface OutboxValue {
   conflicts?: Snapshot[];
   /** assinaturas do que este aparelho já mandou (um envio que chegou não vira "conflito") */
   sent?: Sig[];
+  /** campos que esta aba mudou desde a última vez que adotou a outra (mescla por campo) */
+  own?: string[];
 }
 type Snapshot = Partial<Pick<NotebookItem, 'title' | 'content' | 'blocks' | 'data'>>;
 type Sig = Partial<Record<'title' | 'content' | 'blocks' | 'data', string>>;
 const SNAP_FIELDS = ['title', 'content', 'blocks', 'data'] as const;
+/** o que o editor do corpo mostra (o título tem campo próprio, que não remonta) */
+const BODY_FIELDS = ['content', 'blocks', 'data'] as const;
 
 /** JSON com chaves em ordem (o banco devolve jsonb com outra ordem) */
 function stable(v: unknown): string {
@@ -236,6 +240,8 @@ export function useNotebook(profileId: string | null) {
   /** nota cujo texto acabou de ser trocado pelo de outra aba: o que o editor
    *  antigo ainda entregar foi digitado sobre o texto velho (vira revisão) */
   const adoptGuard = useRef<Map<string, number>>(new Map());
+  /** campos editados nesta aba ainda não vistos pela outra (várias abas: mescla por campo) */
+  const touched = useRef<Map<string, Set<string>>>(new Map());
   /** o erro na tela veio de um envio (some quando o envio der certo) */
   const saveErr = useRef(false);
   /** última versão do servidor que esta aba viu gravar (vai junto no aviso às outras abas) */
@@ -421,6 +427,8 @@ export function useNotebook(profileId: string | null) {
         if (patch || isInsert || conf?.length) {
           const value: OutboxValue = { patch: patch || {}, base: baseVersion.current.get(k) ?? null, ts: Date.now() + Math.random(), prev: outTs.current.get(k) ?? null };
           if (conf?.length) value.conflicts = conf;
+          const own = touched.current.get(k);
+          if (own?.size) value.own = Array.from(own);
           const sent = sentSigs.current.get(k);
           if (sent?.length) value.sent = sent;
           if (isInsert) {
@@ -438,6 +446,7 @@ export function useNotebook(profileId: string | null) {
         } else {
           const expect = outTs.current.get(k) ?? null;
           outTs.current.delete(k);
+          touched.current.delete(k);
           jobs.push(clearItem(profileId, k, expect));
           outCh.current?.postMessage({ t: 'clear', id: k, ts: expect, version: knownVersion.current.get(k) ?? itemsRef.current[k]?.version ?? null, sent: sentSigs.current.get(k) || [], snap: lastSent.current.get(k) || null });
           lastSent.current.delete(k);
@@ -536,11 +545,13 @@ export function useNotebook(profileId: string | null) {
               Object.assign(next, deriveFields(next));
               setItems((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], ...snap, ...deriveFields(next), ...(m.version != null ? { version: m.version } : {}) } } : prev));
               cacheDoc(next);
-              adoptGuard.current.set(id, Date.now());
-              setTimeout(() => {
+              if (BODY_FIELDS.some((f) => f in snap && stable(was[f]) !== stable(snap[f as keyof Snapshot]))) {
+                adoptGuard.current.set(id, Date.now());
+                setTimeout(() => {
                 window.dispatchEvent(new CustomEvent('insight-notebook-reload', { detail: id }));
                 setTimeout(() => adoptGuard.current.delete(id), 400);
               }, 30);
+              }
             }
           }
           if (!pending.current.size && !inflight.current.size) setSaveState((st) => (st === 'saving' || st === 'offline' ? 'saved' : st));
@@ -561,6 +572,45 @@ export function useNotebook(profileId: string | null) {
       const mineSnap = snapOf({ ...(inflight.current.get(id) || {}), ...(pending.current.get(id) || {}) });
       const theirs = snapOf(v.patch || {});
       const theirsWins = !follows && v.ts > (outTs.current.get(id) ?? 0);
+      // cada aba mexeu em campos diferentes (ex.: uma no título, outra no corpo):
+      // junta os dois, sem revisão de conflito e sem trocar o que esta aba digitou
+      const myOwn = touched.current.get(id);
+      if (!follows && v.own?.length && myOwn?.size && !v.own.some((f) => myOwn.has(f))) {
+        const src = (v.patch || {}) as Record<string, unknown>;
+        const add = Object.fromEntries(v.own.filter((f) => f in src).map((f) => [f, src[f]])) as Patch;
+        const curP = (pending.current.get(id) || {}) as Record<string, unknown>;
+        const changed = Object.keys(add).some((f) => stable(curP[f]) !== stable((add as Record<string, unknown>)[f]));
+        outTs.current.set(id, v.ts);
+        if (v.conflicts?.length) {
+          const list = [...(conflicts.current.get(id) || [])];
+          for (const c of v.conflicts) if (!list.some((x) => sameSnap(x, c))) list.push(c);
+          conflicts.current.set(id, list.slice(-10));
+        }
+        if (!changed) return;
+        pending.current.set(id, { ...curP, ...add } as Patch);
+        if (inflight.current.has(id)) rerun.current.add(id);
+        const was = itemsRef.current[id];
+        const touchesSnap = SNAP_FIELDS.some((f) => f in add);
+        const reloadBody = !!was?._full && BODY_FIELDS.some((f) => f in add && stable(was[f]) !== stable((add as Record<string, unknown>)[f]));
+        setItems((prev) => {
+          const cur = prev[id];
+          if (!cur) return prev;
+          const next = { ...cur, ...(cur._full ? add : metaOf(add)) } as NotebookItem;
+          if (cur._full && touchesSnap) Object.assign(next, deriveFields(next));
+          return { ...prev, [id]: next };
+        });
+        if (was?._full && touchesSnap) cacheDoc({ ...was, ...add } as NotebookItem);
+        if (reloadBody) {
+          adoptGuard.current.set(id, Date.now());
+          setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('insight-notebook-reload', { detail: id }));
+            setTimeout(() => adoptGuard.current.delete(id), 400);
+          }, 30);
+        }
+        void persistLocal(id);
+        void refreshPending();
+        return;
+      }
       if (!follows && !theirsWins) {
         const list = [...(conflicts.current.get(id) || [])];
         let changed = false;
@@ -592,6 +642,7 @@ export function useNotebook(profileId: string | null) {
         if (mineSnap && list.some((x) => sameSnap(x, mineSnap))) warnConflict(id);
       }
       outTs.current.set(id, v.ts);
+      touched.current.delete(id);
       pending.current.set(id, theirsWins ? { ...(pending.current.get(id) || {}), ...v.patch } : { ...v.patch });
       if (v.base != null) baseVersion.current.set(id, v.base);
       if (nextConflicts.length) conflicts.current.set(id, nextConflicts);
@@ -604,7 +655,7 @@ export function useNotebook(profileId: string | null) {
       const p = v.patch || {};
       const touches = SNAP_FIELDS.some((f) => f in p);
       const was = itemsRef.current[id];
-      const reloadEditor = !!was?._full && SNAP_FIELDS.some((f) => f in p && stable(was[f]) !== stable(p[f]));
+      const reloadEditor = !!was?._full && BODY_FIELDS.some((f) => f in p && stable(was[f]) !== stable(p[f]));
       setItems((prev) => {
         const cur = prev[id] || (v.insert && v.doc ? ({ ...v.doc, _full: true } as NotebookItem) : undefined);
         if (!cur) return prev;
@@ -628,150 +679,10 @@ export function useNotebook(profileId: string | null) {
     };
     return () => {
       ch.close();
-      channel.current = null;
+      outCh.current = null;
     };
   }, [profileId]);
 
-  // várias abas: o outbox é um só, então cada aba avisa as outras do que gravou.
-  // Quem gravou depois de ver a última gravação desta aba vence; edições feitas
-  // ao mesmo tempo nas duas abas ficam as duas (a outra vira revisão ao subir).
-  useEffect(() => {
-    if (!profileId || typeof BroadcastChannel === 'undefined') return;
-    const ch = new BroadcastChannel(`insight-notebook-out:${profileId}`);
-    outCh.current = ch;
-    type Msg =
-      | { t: 'put'; id: string; v: OutboxValue }
-      | { t: 'clear'; id: string; ts: number | null; version: number | null; sent: Sig[]; snap?: Snapshot | null }
-      | { t: 'del'; id: string };
-    const addSigs = (id: string, sigs: Sig[] | undefined) => {
-      if (!sigs?.length) return;
-      const cur = sentSigs.current.get(id) || [];
-      const all = [...cur];
-      for (const g of sigs) if (!all.some((x) => stable(x) === stable(g))) all.push(g);
-      sentSigs.current.set(id, all.slice(-6));
-    };
-    ch.onmessage = (ev: MessageEvent<Msg>) => {
-      const m = ev.data;
-      if (!m || !m.id || destroyed.current.has(m.id)) return;
-      const id = m.id;
-      const mine = pending.current.has(id) || inflight.current.has(id);
-      if (m.t === 'del') {
-        destroyed.current.add(id);
-        pending.current.delete(id);
-        inserts.current.delete(id);
-        localDocs.current.delete(id);
-        outTs.current.delete(id);
-        conflicts.current.delete(id);
-        setItems((prev) => {
-          if (!prev[id]) return prev;
-          const next = { ...prev };
-          delete next[id];
-          return next;
-        });
-        return;
-      }
-      if (m.t === 'clear') {
-        addSigs(id, m.sent);
-        // a outra aba mandou exatamente o que esta tinha: não há mais nada pendente aqui
-        if (!mine || (m.ts != null && outTs.current.get(id) === m.ts && !inflight.current.has(id))) {
-          pending.current.delete(id);
-          outTs.current.delete(id);
-          baseVersion.current.delete(id);
-          inserts.current.delete(id);
-          localDocs.current.delete(id);
-          const t = timers.current.get(id);
-          if (t) clearTimeout(t);
-          timers.current.delete(id);
-          if (m.version != null) setItems((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], version: m.version! } } : prev));
-          // a outra aba gravou por último: esta passa a mostrar o mesmo texto
-          const was = itemsRef.current[id];
-          const snap = m.snap;
-          if (!mine && snap && was?._full && (m.version == null || was.version == null || m.version >= was.version)) {
-            const diff = SNAP_FIELDS.some((f) => f in snap && stable(was[f]) !== stable(snap[f as keyof Snapshot]));
-            if (diff) {
-              const next = { ...was, ...snap, ...(m.version != null ? { version: m.version } : {}) } as NotebookItem;
-              Object.assign(next, deriveFields(next));
-              setItems((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], ...snap, ...deriveFields(next), ...(m.version != null ? { version: m.version } : {}) } } : prev));
-              cacheDoc(next);
-              adoptGuard.current.set(id, Date.now());
-              setTimeout(() => {
-                window.dispatchEvent(new CustomEvent('insight-notebook-reload', { detail: id }));
-                setTimeout(() => adoptGuard.current.delete(id), 400);
-              }, 30);
-            }
-          }
-          if (!pending.current.size && !inflight.current.size) setSaveState((st) => (st === 'saving' || st === 'offline' ? 'saved' : st));
-          // a outra aba apaga do aparelho logo depois de avisar: conta de novo em seguida
-          void refreshPending();
-          setTimeout(() => void refreshPending(), 400);
-        } else if (m.version != null && pending.current.has(id)) {
-          // a versão em que a outra aba gravou é a base da edição daqui (não é conflito)
-          baseVersion.current.set(id, m.version);
-        }
-        return;
-      }
-      const v = m.v;
-      addSigs(id, v.sent);
-      const follows = !mine || (v.prev != null && outTs.current.get(id) === v.prev);
-      if (follows) {
-        // a outra aba continuou de onde esta parou: adota o que ela gravou
-        outTs.current.set(id, v.ts);
-        pending.current.set(id, { ...v.patch });
-        if (v.base != null) baseVersion.current.set(id, v.base);
-        if (v.conflicts?.length) conflicts.current.set(id, v.conflicts);
-        else conflicts.current.delete(id);
-        if (v.insert) {
-          inserts.current.add(id);
-          if (v.doc) localDocs.current.set(id, { ...v.doc, _full: true });
-        }
-        if (inflight.current.has(id)) rerun.current.add(id);
-        const p = v.patch || {};
-        const touches = SNAP_FIELDS.some((f) => f in p);
-        const was = itemsRef.current[id];
-        const reloadEditor = !!was?._full && SNAP_FIELDS.some((f) => f in p && stable(was[f]) !== stable(p[f]));
-        setItems((prev) => {
-          const cur = prev[id] || (v.insert && v.doc ? ({ ...v.doc, _full: true } as NotebookItem) : undefined);
-          if (!cur) return prev;
-          const next = { ...cur, ...(cur._full ? p : metaOf(p)) } as NotebookItem;
-          if (cur._full && touches) Object.assign(next, deriveFields(next));
-          return { ...prev, [id]: next };
-        });
-        if (was?._full && touches) cacheDoc({ ...was, ...p } as NotebookItem);
-        // o editor aberto mostra o texto novo (sem isto, a próxima tecla gravaria o texto velho)
-        if (reloadEditor) {
-          adoptGuard.current.set(id, Date.now());
-          setTimeout(() => {
-            window.dispatchEvent(new CustomEvent('insight-notebook-reload', { detail: id }));
-            // o editor novo já mostra o texto adotado; o que vier depois é edição sobre ele
-            setTimeout(() => adoptGuard.current.delete(id), 400);
-          }, 30);
-        }
-        void refreshPending();
-        return;
-      }
-      // editadas ao mesmo tempo: o texto daqui continua, o da outra aba vira revisão
-      const mineSnap = snapOf({ ...(inflight.current.get(id) || {}), ...(pending.current.get(id) || {}) });
-      const list = [...(conflicts.current.get(id) || [])];
-      let changed = false;
-      for (const c of [...(v.conflicts || []), snapOf(v.patch || {})]) {
-        if (!c) continue;
-        if (mineSnap && sameSnap(c, { ...pickSnap(mineSnap, c) })) continue;
-        if (list.some((x) => sameSnap(x, c))) continue;
-        list.push(c);
-        changed = true;
-      }
-      if (changed) {
-        conflicts.current.set(id, list.slice(-10));
-        if (!pending.current.has(id)) pending.current.set(id, {});
-        void persistLocal(id);
-      }
-    };
-    return () => {
-      ch.close();
-      outCh.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileId]);
 
   // ------------------------------------------------------------ salvamento
   const flush = useCallback(
@@ -1045,12 +956,13 @@ export function useNotebook(profileId: string | null) {
 
   /** Atualiza na tela na hora e salva com debounce (texto) ou logo (metadados). */
   const update = useCallback(
-    (id: string, patch: Patch, opts: { debounce?: number } = {}) => {
+    (id: string, patch: Patch, opts: { debounce?: number; fresh?: boolean } = {}) => {
       const before = itemsRef.current[id];
-      if (adoptGuard.current.has(id) && SNAP_FIELDS.some((f) => f in patch)) {
+      // fresh: o estúdio já mostra o que veio da outra aba (não remonta), então não é texto velho
+      if (!opts.fresh && adoptGuard.current.has(id) && BODY_FIELDS.some((f) => f in patch)) {
         // digitado no editor antigo, sobre o texto de antes da outra aba: não
         // sobrescreve o texto atual, fica guardado como revisão
-        const snap = snapOf(patch as Record<string, unknown>);
+        const snap = snapOf(Object.fromEntries(Object.entries(patch).filter(([k]) => (BODY_FIELDS as readonly string[]).includes(k))));
         const cur = before ? pickSnap(before as Snapshot, snap || {}) : null;
         if (snap && (!cur || !sameSnap(snap, cur))) {
           const list = conflicts.current.get(id) || [];
@@ -1060,7 +972,7 @@ export function useNotebook(profileId: string | null) {
           persistLocal(id);
           scheduleFlush(id, opts.debounce ?? 0);
         }
-        const rest = Object.fromEntries(Object.entries(patch).filter(([k]) => !(SNAP_FIELDS as readonly string[]).includes(k))) as Patch;
+        const rest = Object.fromEntries(Object.entries(patch).filter(([k]) => !(BODY_FIELDS as readonly string[]).includes(k))) as Patch;
         if (!Object.keys(rest).length) return;
         patch = rest;
       }
@@ -1082,6 +994,9 @@ export function useNotebook(profileId: string | null) {
         return { ...prev, [id]: next };
       });
       pending.current.set(id, { ...(pending.current.get(id) || {}), ...patch });
+      const tset = touched.current.get(id) || new Set<string>();
+      for (const k of Object.keys(patch)) tset.add(k);
+      touched.current.set(id, tset);
       persistLocal(id);
       setSaveState('saving');
       scheduleFlush(id, opts.debounce ?? 0);
@@ -1473,6 +1388,9 @@ export function useNotebook(profileId: string | null) {
       .replace(/!?\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, a: string, b?: string) => b || a)
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/(^|\n)\s*(#{1,6}\s+|>\s?|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+\.\s+)/g, '$1')
+      // o trecho pode começar no meio de uma linha: tarefas e marcadores soltos também saem
+      .replace(/(^|\s)[-*+]\s+\[[ xX]\]\s+/g, '$1')
+      .replace(/(^|\s)\[[ xX]\]\s+/g, '$1')
       .replace(/(\*\*|__|~~|==|`)/g, '')
       .replace(/\s+/g, ' ')
       .trim();

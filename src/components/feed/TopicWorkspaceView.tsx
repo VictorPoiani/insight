@@ -3,7 +3,7 @@
 import { ask as confirmDialog } from '@/lib/ui/feedback';
 import { notify } from '@/lib/ui/feedback';
 import { kickModeration } from '@/components/moderation/ModerationHost';
-import { WritingDesk } from './WritingDesk';
+import { WritingArchive } from './WritingArchive';
 import { DietPlanner } from './DietPlanner';
 import { usePanZoom, PanZoomControls, boundsFromPercent } from '@/components/canvas/PanZoom';
 import { useState, useRef, useEffect, useMemo } from 'react';
@@ -2615,7 +2615,8 @@ export function TopicWorkspaceView({
           6. PLANO NUTRICIONAL & MACRONUTRIENTES (DIET)
          ===================================================================== */}
       {templateType === 'diet' && <DietPlanner data={data} isAdmin={isAdmin} persist={persistWorkspace} />}
-      {templateType === 'writing' && <WritingDesk data={data} isAdmin={isAdmin} persist={persistWorkspace} />}
+      {/* legado: a escrita longa mudou para o Sonnet (Fase 3) */}
+      {templateType === 'writing' && <WritingArchive topicId={topicId} data={data} isOwner={isAdmin} />}
 
       {/* =====================================================================
           7. AGENDA TÉCNICA & CRONOGRAMA (AGENDA)

@@ -15,7 +15,6 @@ import { linkifyMentionsHtml, sanitizeUserHtml } from '@/lib/security/sanitizeHt
 import { useNitro } from '@/components/nitro/NitroProvider';
 import { getPostFlags, setPostFlag } from '@/lib/postFlags';
 import { VideoPlayer } from '@/components/media/VideoPlayer';
-import { MindMapViewer } from '@/components/canvas/MindMapViewer';
 import { QuotedPostCard, QuoteComposerModal } from './QuotedPost';
 import { QuotedNewsCard } from '@/components/news/NewsQuote';
 import { SpoilerBlock } from './SpoilerBlock';
@@ -24,6 +23,16 @@ import { loginHref } from '@/lib/account/loginRedirect';
 import { VerifiedBadge } from '@/components/account/VerifiedBadge';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
+
+// Pesados e raros (editar, compartilhar, mapa mental): carregados só quando usados,
+// para não pesar no feed, no perfil e na página do post.
+const PostComposer = dynamic(() => import('./PostComposer').then((m) => m.PostComposer), { ssr: false });
+const SharePostModal = dynamic(() => import('./SharePostModal').then((m) => m.SharePostModal), { ssr: false });
+const MindMapViewer = dynamic(() => import('@/components/canvas/MindMapViewer').then((m) => m.MindMapViewer), {
+  ssr: false,
+  loading: () => <div className="h-64 rounded-xl border border-border bg-elevated/40 animate-pulse" />,
+});
 import {
   Post,
   Profile,
@@ -48,8 +57,6 @@ import {
   type PostSocial,
   type ReactionId,
 } from '@/lib/postSocial';
-import { PostComposer } from './PostComposer';
-import { SharePostModal } from './SharePostModal';
 import {
   MessageCircle,
   Repeat2,
@@ -1698,6 +1705,7 @@ export function PostCard({
         />
       )}
 
+      {openShareModal && (
       <SharePostModal
         isOpen={openShareModal}
         onClose={() => setOpenShareModal(false)}
@@ -1710,6 +1718,7 @@ export function PostCard({
         }}
         author={author}
       />
+      )}
 
     </article>
   );

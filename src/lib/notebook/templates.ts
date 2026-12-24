@@ -1,5 +1,5 @@
 import type { TopicTemplateType } from '@/types/database';
-import { buildInitialWorkspaceData } from '@/components/feed/TopicTabsManager';
+import { buildInitialWorkspaceData } from '@/lib/topics/workspace';
 import type { NotebookItemData, NotebookTemplate } from './types';
 import { characterToMarkdown, emptyCharacter } from './character';
 import type { GlyphName } from './glyphs';

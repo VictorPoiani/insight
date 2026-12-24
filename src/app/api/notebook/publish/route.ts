@@ -8,6 +8,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { buildPublication, PublicationError, type PublicationInput } from '@/lib/notebook/publication';
 import { articleData } from '@/lib/notebook/article';
+import { buildPart } from '@/lib/notebook/workBuild';
+import { PART_TEMPLATES } from '@/lib/notebook/works';
+import type { NotebookTemplate } from '@/lib/notebook/types';
 import type { Source } from '@/lib/notebook/sources';
 import type { CodexCategory } from '@/lib/notebook/codex';
 
@@ -50,9 +53,18 @@ export async function POST(req: NextRequest) {
     categories = Object.fromEntries(((rows || []) as CodexCategory[]).map((c) => [c.id, c]));
   }
 
+  // capítulo de livro sai como parte da obra: a prova final usa o mesmo montador
+  // (buildPart), para o autor ver exatamente o que o leitor de /obra vai ler
+  let asPart = false;
+  if (body.mode !== 'prepare' && item.parent_id && PART_TEMPLATES.includes(item.template as NotebookTemplate)) {
+    const { data: parent } = await supabase.from('notebook_items').select('template').eq('id', item.parent_id).maybeSingle();
+    asPart = parent?.template === 'book';
+  }
+
   let out;
   try {
-    out = buildPublication({ item: { ...item, content: item.content || '', data: (item.data || {}) as Record<string, unknown>, source_refs: (item.source_refs as string[]) || [] }, entries, sources, categories });
+    const input = { ...item, content: item.content || '', data: (item.data || {}) as Record<string, unknown>, source_refs: (item.source_refs as string[]) || [] };
+    out = asPart ? buildPart(input, entries) : buildPublication({ item: input, entries, sources, categories });
   } catch (err) {
     return NextResponse.json({ error: err instanceof PublicationError ? err.message : 'Não foi possível montar a publicação.' }, { status: 422 });
   }

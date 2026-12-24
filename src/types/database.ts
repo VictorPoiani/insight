@@ -290,6 +290,14 @@ export interface PostBlock {
   cover?: string | null;
   coverColor?: string | null;
   excerpt?: string;
+  /** a prévia é de poema (versos e estrofes, sem cortar verso) */
+  excerptPoem?: boolean;
+  /** estrofes/parágrafos que ficaram fora da prévia */
+  excerptMore?: number;
+  kind?: string;
+  workStatus?: 'andamento' | 'completo' | 'pausa' | string;
+  partIndex?: number;
+  partTotal?: number;
   words?: number;
   url?: string;
 

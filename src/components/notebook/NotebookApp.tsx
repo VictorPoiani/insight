@@ -382,6 +382,13 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   const [picker, setPicker] = useState<{ parentId: string | null } | null>(null);
   const [publishing, setPublishing] = useState<{ item: NotebookItem; blocks: PostBlock[]; publicationId?: string } | null>(null);
   const [proof, setProof] = useState<string | null>(null);
+  // a prova é montada no servidor: salva o que está no editor antes de abrir
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  const openProof = useCallback(async (id: string) => {
+    await apiRef.current.flushAll();
+    setProof(id);
+  }, []);
   const [immersive, setImmersive] = useState(false);
   const [sideHidden, setSideHidden] = useState(false);
   const [projectDialog, setProjectDialog] = useState(false);
@@ -875,7 +882,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
         setPalette({ mode: '', aside: false });
       } else if (k === 'r' && e.altKey && activeId && view === 'note') {
         e.preventDefault();
-        setProof(activeId);
+        void openProof(activeId);
       } else if (k === 'n' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         void newInContext();
@@ -1239,7 +1246,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     { id: 'sheet', group: 'Criar', label: 'Nova planilha', icon: <Glyph name="sheet" />, keywords: 'tabela excel sheets calculo formula', run: () => void newInContext('sheet') },
     { id: 'canvas', group: 'Criar', label: 'Novo canvas', icon: <Glyph name="canvas" />, keywords: 'quadro obsidian cartoes', run: () => void newInContext('canvas') },
     { id: 'capture', group: 'Criar', label: 'Capturar ideia na Caixa de entrada', icon: ic(Inbox), shortcut: 'Ctrl+Alt+N', keywords: 'inbox rapida quick', run: () => window.dispatchEvent(new Event(QUICK_CAPTURE_EVENT)) },
-    ...(noteOpen && active!.kind === 'note' ? [{ id: 'proof', group: 'Nota atual', label: 'Prova final (como o leitor vai ver)', icon: ic(Eye), shortcut: 'Ctrl+Alt+R', keywords: 'leitura preview previa diagramacao', run: () => setProof(active!.id) }] : []),
+    ...(noteOpen && active!.kind === 'note' ? [{ id: 'proof', group: 'Nota atual', label: 'Prova final (como o leitor vai ver)', icon: ic(Eye), shortcut: 'Ctrl+Alt+R', keywords: 'leitura preview previa diagramacao', run: () => void openProof(active!.id) }] : []),
     { id: 'library', group: 'Sonnet', label: 'Biblioteca de mídias', icon: ic(Images), keywords: 'imagens arquivos r2 midia orfas assets', run: () => setLibOpen(true) },
     { id: 'keys', group: 'Sonnet', label: 'Atalhos de teclado', icon: ic(Keyboard), shortcut: '?', keywords: 'teclas ajuda atalho', run: () => setKeysOpen(true) },
     { id: 'trash-open', group: 'Sonnet', label: 'Abrir a lixeira', icon: ic(Trash2), keywords: 'apagados restaurar excluidos', run: () => setTrashOpen(true) },
@@ -1746,6 +1753,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                   chapters={chapters}
                   onOpen={open}
                   onPublish={(it) => void startPublish(it)}
+                  onPreview={(it) => void openProof(it.id)}
                   immersive={immersive}
                   onImmersive={setImmersive}
                   role={viewer.role}
@@ -1829,7 +1837,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                       {active.kind === 'note' && !['blocks', 'canvas', 'map', 'mindmap', 'calendar', 'timeline'].includes(active.template) && !getTemplate(active.template).workspace && (
                         <button
                           type="button"
-                          onClick={() => setProof(active.id)}
+                          onClick={() => void openProof(active.id)}
                           title="Prova final: como o leitor vai ver (Ctrl+Alt+R)"
                           className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[var(--nb-line)] text-[var(--nb-ink-2)] text-[11px] font-bold hover:text-[var(--nb-ink)]"
                         >

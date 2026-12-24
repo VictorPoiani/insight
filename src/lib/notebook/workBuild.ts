@@ -25,11 +25,27 @@ const stripNoteCallouts = (md: string) => {
   return out.join('\n');
 };
 
+const NBSP = '\u00a0';
+
+/**
+ * Recuo e espaços do verso como o autor escreveu: o Markdown apagaria o recuo
+ * (ou faria dele um bloco de código, com 4 espaços) e juntaria espaços repetidos.
+ * Viram espaço não separável, que o HTML mantém sem precisar de pre-wrap.
+ */
+const keepVerseSpacing = (l: string) =>
+  l
+    .replace(/^[ \t]+/, (m) => NBSP.repeat(m.replace(/\t/g, '    ').length))
+    .replace(/(\S) {2,}(?=\S)/g, (_m, c: string) => c + NBSP.repeat(_m.length - 2) + ' ');
+
 /** cada verso numa linha: força a quebra de linha do Markdown */
-const hardBreaks = (md: string) =>
+export const hardBreaks = (md: string) =>
   md
     .split('\n')
-    .map((l) => (l.trim() && !/^\s*(#|>|[-*] |\d+\. |```)/.test(l) && !/ {2}$/.test(l) ? `${l}  ` : l))
+    .map((raw) => {
+      const l = raw.replace(/\s+$/, '');
+      if (!l.trim() || /^\s*(#|>|[-*] |\d+\. |```)/.test(l)) return raw;
+      return `${keepVerseSpacing(l)}  `;
+    })
     .join('\n');
 
 export function buildPart(item: PublicationInput['item'], entries: PublicationInput['entries']): PublicationOutput & { words: number } {

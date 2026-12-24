@@ -823,13 +823,9 @@ export async function POST(request: Request) {
 
       // um disparo por post
       const marker = crypto.createHash('sha256').update(`post:${post.id}`).digest('hex');
-      const { count: already } = await admin
-        .from('account_email_log')
-        .select('id', { count: 'exact', head: true })
-        .eq('email_hash', marker)
-        .eq('kind', 'post');
-      if ((already ?? 0) > 0) return NextResponse.json({ ok: true, sent: 0, duplicate: true });
-      await admin.from('account_email_log').insert({ email_hash: marker, kind: 'post' });
+      // o índice único (account_email_log_once) garante um só disparo, mesmo em chamadas paralelas
+      const { error: dup } = await admin.from('account_email_log').insert({ email_hash: marker, kind: 'post' });
+      if (dup) return NextResponse.json({ ok: true, sent: 0, duplicate: true });
 
       // seguidores do autor -> e-mails das contas
       const { data: follows } = await admin.from('follows').select('follower_id').eq('following_id', author.id);

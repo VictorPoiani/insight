@@ -1439,7 +1439,7 @@ export function PostCard({
       ) : (
         <>
           {postContent && (
-            <div className="mt-4 text-sm sm:text-base lg:text-[17px] lg:leading-[1.75] text-primary whitespace-pre-line leading-relaxed break-words">
+            <div className="mt-4 max-w-[68ch] text-sm sm:text-base lg:text-[17px] lg:leading-[1.75] text-primary whitespace-pre-wrap leading-relaxed break-words">
               {postContent}
             </div>
           )}

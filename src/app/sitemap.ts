@@ -19,10 +19,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const supabase = createClient(url, key, { auth: { persistSession: false } });
     // só o que é público (as regras do banco já escondem privados, rascunhos e moderados)
-    const [{ data: posts }, { data: profiles }] = await Promise.all([
+    const [{ data: posts }, { data: profiles }, { data: pubs }] = await Promise.all([
       supabase.from('posts').select('id, created_at, edited_at, is_nsfw').order('created_at', { ascending: false }).limit(2000),
       supabase.from('profiles').select('username, created_at').not('username', 'is', null).order('created_at', { ascending: false }).limit(2000),
+      // textos públicos do Sonnet (/n); as obras pedem login e ficam de fora
+      supabase.from('notebook_publications').select('id, updated_at').eq('is_public', true).order('updated_at', { ascending: false }).limit(2000),
     ]);
+    for (const n of (pubs as { id: string; updated_at: string }[] | null) || []) {
+      pages.push({ url: `${SITE}/n/${n.id}`, lastModified: n.updated_at, changeFrequency: 'monthly', priority: 0.6 });
+    }
     for (const p of (posts as { id: string; created_at: string; edited_at: string | null; is_nsfw: boolean | null }[] | null) || []) {
       if (p.is_nsfw) continue;
       pages.push({ url: `${SITE}/post/${p.id}`, lastModified: p.edited_at || p.created_at, changeFrequency: 'weekly', priority: 0.6 });

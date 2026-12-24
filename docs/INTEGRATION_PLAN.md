@@ -1,6 +1,7 @@
 # Plano de integração Sonnet → Insight
 
-> Status: **aguardando aprovação** · 2026-12-24
+> Status: **Fase 1 e Fase 2 entregues e aplicadas no banco** · 2026-12-24 (Fase 3 pendente)
+> Migrations: `20261224140000_phase1_security_integrity`, `20261224150000_phase2_work_cards`, `20261224160000_phase2_work_push`.
 > Fontes: `docs/audit-insight.md`, `docs/audit-sonnet.md` e 3 subagentes (arquitetura, UX, recursos inteligentes).
 > Análise estática. O banco de produção não foi consultado: contagens e índices reais precisam ser conferidos antes da Fase 1.
 

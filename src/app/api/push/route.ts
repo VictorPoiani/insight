@@ -198,13 +198,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Não autorizado.' }, { status: 403 });
       }
       const marker = crypto.createHash('sha256').update(`push:${post.id}`).digest('hex');
-      const { count: already } = await admin
-        .from('account_email_log')
-        .select('id', { count: 'exact', head: true })
-        .eq('email_hash', marker)
-        .eq('kind', 'push-post');
-      if ((already ?? 0) > 0) return NextResponse.json({ sent: 0, duplicate: true });
-      await admin.from('account_email_log').insert({ email_hash: marker, kind: 'push-post' });
+      // o índice único (account_email_log_once) garante um só disparo, mesmo em chamadas paralelas
+      const { error: dup } = await admin.from('account_email_log').insert({ email_hash: marker, kind: 'push-post' });
+      if (dup) return NextResponse.json({ sent: 0, duplicate: true });
 
       const { data: follows } = await admin.from('follows').select('follower_id').eq('following_id', author.id);
       const followerIds = (follows || []).map((f) => f.follower_id);

@@ -164,6 +164,8 @@ export function NotebookApp() {
   const supabase = useMemo(() => createClient(), []);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [access, setAccess] = useState<'loading' | 'ok' | 'locked' | 'anon'>('loading');
+  // visitante sem conta: o Sonnet já está aberto para todos? (muda o convite da tela)
+  const [openToAll, setOpenToAll] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -195,7 +197,10 @@ export function NotebookApp() {
       } = await supabase.auth.getSession();
       if (!session?.user) {
         if (sessErr && isNetworkError(sessErr) && useOffline()) return;
-        if (alive) setAccess('anon');
+        const { data: open } = await supabase.rpc('notebook_is_open');
+        if (!alive) return;
+        setOpenToAll(open === true);
+        setAccess('anon');
         return;
       }
       const [{ data: prof, error: profErr }, { data: allowed }] = await Promise.all([
@@ -242,7 +247,7 @@ export function NotebookApp() {
       </div>
     );
   }
-  if (access !== 'ok' || !viewer) return <NotebookLocked anon={access === 'anon'} />;
+  if (access !== 'ok' || !viewer) return <NotebookLocked anon={access === 'anon'} open={openToAll} />;
   return <NotebookWorkspace viewer={viewer} />;
 }
 
@@ -250,7 +255,9 @@ export function NotebookApp() {
 // Tela bloqueada
 // ============================================================================
 
-function NotebookLocked({ anon }: { anon: boolean }) {
+function NotebookLocked({ anon, open = false }: { anon: boolean; open?: boolean }) {
+  // aberto para todos: o visitante só precisa entrar ou criar a conta
+  const invite = anon && open;
   const features = [
     { icon: <Brain className="w-5 h-5" />, t: 'Segundo cérebro', d: 'Notas ligadas por [[links]], tags, grafo de ideias e busca instantânea.' },
     { icon: <PenLine className="w-5 h-5" />, t: 'Modo escritor', d: 'Escreva seu livro capítulo a capítulo, com metas, foco e publicação no Insight.' },
@@ -261,13 +268,13 @@ function NotebookLocked({ anon }: { anon: boolean }) {
       <div className="nb-locked-glow absolute inset-0 pointer-events-none" />
       <div className="relative min-h-full flex flex-col items-center justify-center px-6 py-16 text-center">
         <div className="w-16 h-16 rounded-2xl grid place-items-center bg-[var(--nb-pane)] border border-[var(--nb-line)] shadow-2xl">
-          <Lock className="w-7 h-7 text-[var(--nb-hl)]" />
+          {invite ? <PenLine className="w-7 h-7 text-[var(--nb-hl)]" /> : <Lock className="w-7 h-7 text-[var(--nb-hl)]" />}
         </div>
-        <p className="mt-6 text-[11px] font-black tracking-[0.3em] text-[var(--nb-hl)]">EM BREVE</p>
+        <p className="mt-6 text-[11px] font-black tracking-[0.3em] text-[var(--nb-hl)]">{invite ? 'GRÁTIS NO INSIGHT' : 'EM BREVE'}</p>
         <h1 className="mt-2 text-4xl sm:text-5xl font-black tracking-tight">{NOTEBOOK_NAME}</h1>
         <p className="mt-4 max-w-lg text-[var(--nb-ink-2)]">
           Um espaço livre de criação dentro do Insight: escreva, organize, conecte ideias e publique quando estiver pronto.
-          {anon ? ' Entre na sua conta para acompanhar a liberação.' : ' Estamos em testes fechados — logo chega para você.'}
+          {invite ? ' Entre ou crie sua conta para começar.' : anon ? ' Entre na sua conta para acompanhar a liberação.' : ' Estamos em testes fechados — logo chega para você.'}
         </p>
         {!anon && <NotebookCodeForm />}
         <div className="mt-10 grid sm:grid-cols-3 gap-3 max-w-3xl w-full">
@@ -284,8 +291,13 @@ function NotebookLocked({ anon }: { anon: boolean }) {
             <ArrowLeft className="w-4 h-4" /> Voltar ao Insight
           </Link>
           {anon && (
-            <Link href="/login" className="flex items-center h-10 px-4 rounded-xl bg-[var(--nb-hl)] text-white text-sm font-bold">
+            <Link href="/login?next=%2Fnotebook" className={`flex items-center h-10 px-4 rounded-xl text-sm font-bold ${invite ? 'border border-[var(--nb-line)] hover:bg-[var(--nb-pane)]' : 'bg-[var(--nb-hl)] text-white'}`}>
               Entrar
+            </Link>
+          )}
+          {invite && (
+            <Link href="/login?modo=criar&next=%2Fnotebook" className="flex items-center h-10 px-4 rounded-xl bg-[var(--nb-hl)] text-white text-sm font-bold">
+              Criar conta
             </Link>
           )}
         </div>

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useNitro } from '@/components/nitro/NitroProvider';
 import { CosmeticAvatar, CosmeticName, CosmeticTag } from '@/components/nitro/Cosmetics';
+import { ProfileNitroBanner } from '@/components/nitro/NitroBanner';
 import { VerifiedBadge } from '@/components/account/VerifiedBadge';
 import { loginHref } from '@/lib/account/loginRedirect';
 import type { Profile } from '@/types/database';
@@ -199,11 +200,13 @@ export function ProfileHoverCard({
             className="fixed z-[90] rounded-2xl bg-background border border-border shadow-2xl overflow-hidden text-left cursor-default"
           >
             {/* banner do perfil (ou faixa neutra) */}
-            <div className="h-20 bg-elevated">
+            <div className="relative h-20 bg-elevated overflow-hidden">
               {banner && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={banner} alt="" className="w-full h-full object-cover" />
               )}
+              {/* banner animado do Nitro (pôster) fica por cima da capa */}
+              <ProfileNitroBanner profile={profile} still />
             </div>
 
             <div className="px-4 pb-4">

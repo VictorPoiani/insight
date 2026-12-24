@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Check, Info, X, AlertCircle, Flag } from 'lucide-react';
 import { FEEDBACK_EVENT, REPORT_REASONS, markFeedbackHost, type FeedbackRequest, type ToastTone } from '@/lib/ui/feedback';
 
-type Toast = { id: number; message: string; tone: ToastTone };
+type Toast = { id: number; message: string; tone: ToastTone; action?: { label: string; run: () => void } };
 type Dialog = Exclude<FeedbackRequest, { kind: 'toast' }>;
 
 const TONE: Record<ToastTone, { icon: typeof Info; cls: string }> = {
@@ -26,8 +26,8 @@ export function FeedbackHost() {
     const on = (e: Event) => {
       const req = (e as CustomEvent<FeedbackRequest>).detail;
       if (req.kind === 'toast') {
-        setToasts((t) => [...t.slice(-3), { id: req.id, message: req.message, tone: req.tone }]);
-        const ms = Math.min(9000, 3200 + req.message.length * 35);
+        setToasts((t) => [...t.slice(-3), { id: req.id, message: req.message, tone: req.tone, action: req.action }]);
+        const ms = req.action ? 8000 : Math.min(9000, 3200 + req.message.length * 35);
         setTimeout(() => setToasts((t) => t.filter((x) => x.id !== req.id)), ms);
       } else {
         setQueue((q) => [...q, req]);
@@ -60,6 +60,18 @@ export function FeedbackHost() {
             >
               <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${cls}`} />
               <span className="flex-1 min-w-0 leading-snug break-words">{t.message}</span>
+              {t.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    t.action!.run();
+                    setToasts((all) => all.filter((x) => x.id !== t.id));
+                  }}
+                  className="-my-1 px-2.5 py-1 rounded-lg text-sm font-semibold text-accent hover:bg-surface shrink-0"
+                >
+                  {t.action.label}
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="Fechar aviso"
@@ -103,12 +115,16 @@ function DialogView({ req, onDone }: { req: Dialog; onDone: () => void }) {
       } else okRef.current?.focus();
     }, 30);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') finish(false);
+      if (e.key !== 'Escape') return;
+      // fecha só este diálogo: nada por trás (modal, modo foco) recebe o Esc
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      finish(false);
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     return () => {
       clearTimeout(t);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -121,6 +137,7 @@ function DialogView({ req, onDone }: { req: Dialog; onDone: () => void }) {
       className="fixed inset-0 z-[210] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4"
       onClick={() => finish(false)}
       role="dialog"
+      data-feedback-dialog=""
       aria-modal="true"
       aria-label={title || opts?.message}
     >

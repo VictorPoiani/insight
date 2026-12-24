@@ -3,7 +3,7 @@
 import { notify } from '@/lib/ui/feedback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { writeOrQueue } from './localStore';
+import { idbGet, idbPut, isNetworkError, writeOrQueue } from './localStore';
 import { DEFAULT_CATEGORIES, type CodexCategory, type CodexField } from './codex';
 
 const COLS = 'id, profile_id, project_id, parent_id, name, glyph, kind, fields, position, created_at, updated_at';
@@ -21,20 +21,27 @@ export function useCodex(profileId: string | null) {
   useEffect(() => {
     if (!profileId) return;
     let alive = true;
-    void supabase
-      .from('notebook_codex_categories')
-      .select(COLS)
-      .eq('profile_id', profileId)
-      .is('deleted_at', null)
-      .order('position')
-      .limit(2000)
-      .then(({ data }) => {
+    const cacheKey = `${profileId}:codex-cats`;
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    void (async () => {
+      let data: CodexCategory[] | null = null;
+      if (!offline) {
+        const res = await supabase.from('notebook_codex_categories').select(COLS).eq('profile_id', profileId).is('deleted_at', null).order('position').limit(2000);
+        if (!res.error) {
+          data = (res.data || []) as CodexCategory[];
+          void idbPut('docs', cacheKey, data);
+        } else if (!isNetworkError(res.error)) data = [];
+      }
+      // sem rede: a última cópia guardada no aparelho
+      if (!data) data = (await idbGet<CodexCategory[]>('docs', cacheKey)) || [];
+      {
         if (!alive) return;
         const m: Record<string, CodexCategory> = {};
         for (const c of (data || []) as CodexCategory[]) m[c.id] = { ...c, fields: Array.isArray(c.fields) ? c.fields : [] };
         setCats(m);
         setLoaded(true);
-      });
+      }
+    })();
     return () => {
       alive = false;
     };
@@ -51,11 +58,21 @@ export function useCodex(profileId: string | null) {
   const create = useCallback(
     async (c: { project_id: string; parent_id?: string | null; name: string; glyph?: string; kind?: CodexCategory['kind']; fields?: CodexField[]; position?: number }) => {
       if (!profileId) return null;
-      const { data, error } = await supabase
-        .from('notebook_codex_categories')
-        .insert({ profile_id: profileId, parent_id: null, glyph: 'book', kind: 'conceito', fields: [], position: Date.now() % 1_000_000, ...c, name: c.name.trim().slice(0, 60) || 'Categoria' })
-        .select(COLS)
-        .single();
+      const base = { profile_id: profileId, parent_id: null, glyph: 'book', kind: 'conceito' as const, fields: [] as CodexField[], position: Date.now() % 1_000_000, ...c, name: c.name.trim().slice(0, 60) || 'Categoria' };
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const { data, error } = offline
+        ? { data: null, error: { message: 'Failed to fetch (offline)' } }
+        : await supabase.from('notebook_codex_categories').insert(base).select(COLS).single();
+      if (error && isNetworkError(error)) {
+        // sem rede: cria aqui com id próprio e manda quando a conexão voltar
+        const at = new Date().toISOString();
+        const row = { ...base, id: crypto.randomUUID(), created_at: at, updated_at: at } as CodexCategory;
+        await writeOrQueue(supabase, profileId, { table: 'notebook_codex_categories', op: 'insert', id: row.id, row: { ...base, id: row.id } });
+        setCats((p) => ({ ...p, [row.id]: row }));
+        const key = `${profileId}:codex-cats`;
+        void idbPut('docs', key, [...((await idbGet<CodexCategory[]>('docs', key)) || []), row]);
+        return row;
+      }
       if (error || !data) {
         notify('Não foi possível criar a categoria.');
         return null;

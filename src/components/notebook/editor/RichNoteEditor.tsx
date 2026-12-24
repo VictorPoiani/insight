@@ -329,6 +329,11 @@ const TaskToggle = Extension.create({
 });
 
 // ------------------------------------------------------------------ componente
+// cursor de um editor recarregado (texto vindo de outra aba): o editor novo volta
+// ao mesmo ponto, com foco, para a próxima tecla não se perder
+// (guarda também o documento: o cursor é deslocado pelo trecho que mudou)
+const keepCaret = new Map<string, { from: number; to: number; at: number; doc: unknown }>();
+
 export function RichNoteEditor({ item, titles, titleExists, onChange, onOpenLink, onTag, onAsset, role, level, jumpTo, variant }: RichNoteEditorProps) {
   const citeTools = useContext(CitationContext);
   const citeRef = useRef(citeTools);
@@ -514,12 +519,85 @@ export function RichNoteEditor({ item, titles, titleExists, onChange, onOpenLink
 
   // salva ao sair (só se houver edição pendente: recarregar o editor depois de
   // uma restauração/marcação não pode regravar o texto antigo)
+  const idRef = useRef(item.id);
+  idRef.current = item.id;
+  // pedido de recarregar esta nota: guarda o cursor se o editor estava em uso
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<string | undefined>).detail;
+      if (id && id !== idRef.current) return;
+      const ed = editorRef.current;
+      try {
+        if (ed && !ed.isDestroyed && ed.view.hasFocus()) {
+          const { from, to } = ed.state.selection;
+          keepCaret.set(idRef.current, { from, to, at: Date.now(), doc: ed.state.doc.toJSON() });
+        }
+      } catch {}
+    };
+    window.addEventListener('insight-notebook-reload', on, true);
+    return () => window.removeEventListener('insight-notebook-reload', on, true);
+  }, []);
   useEffect(
     () => () => {
       if (saveTimer.current) flush();
     },
     [flush]
   );
+  useEffect(() => {
+    if (!editor) return;
+    const c = keepCaret.get(item.id);
+    keepCaret.delete(item.id);
+    if (!c || Date.now() - c.at > 2000) return;
+    const max = editor.state.doc.content.size;
+    const clamp = (n: number) => Math.max(1, Math.min(n, max - 1));
+    // desloca o cursor pelo trecho que a outra aba mudou (antes dele, depois dele ou nele)
+    let from = c.from;
+    let to = c.to;
+    try {
+      const oldDoc = editor.schema.nodeFromJSON(c.doc);
+      const newDoc = editor.state.doc;
+      const start = oldDoc.content.findDiffStart(newDoc.content);
+      if (start != null) {
+        const end = oldDoc.content.findDiffEnd(newDoc.content);
+        if (end) {
+          const endA = Math.max(end.a, start);
+          const endB = end.b + (endA - end.a);
+          const map = (pos: number) => (pos <= start ? pos : pos >= endA ? pos + (endB - endA) : endB);
+          const inside = (pos: number) => pos > start && pos < endA;
+          if (from !== to && (inside(from) || inside(to))) from = to = map(to);
+          else {
+            from = map(from);
+            to = map(to);
+          }
+        }
+      }
+    } catch {}
+    try {
+      editor.chain().focus().setTextSelection({ from: clamp(from), to: clamp(to) }).run();
+    } catch {
+      editor.commands.focus('end');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
+  // fechar/recarregar a aba ou trocar de app: entrega já o que ainda está no
+  // intervalo de 350 ms. Em captura, para rodar antes do "salva antes de sair"
+  // do useNotebook (que só enxerga o que já foi entregue).
+  useEffect(() => {
+    const now = () => {
+      if (saveTimer.current) flush();
+    };
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') now();
+    };
+    window.addEventListener('beforeunload', now, true);
+    window.addEventListener('pagehide', now, true);
+    document.addEventListener('visibilitychange', onHide, true);
+    return () => {
+      window.removeEventListener('beforeunload', now, true);
+      window.removeEventListener('pagehide', now, true);
+      document.removeEventListener('visibilitychange', onHide, true);
+    };
+  }, [flush]);
 
   // títulos mudaram: recalcula ligações tracejadas
   useEffect(() => {

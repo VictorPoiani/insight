@@ -99,8 +99,11 @@ async function flush() {
     myReaction: string | null;
   };
   const rows: Record<string, Row> = {};
+  const failed = new Set<string>();
   for (let i = 0; i < ids.length; i += 100) {
-    const { data } = await supabase.rpc('post_social_batch', { p_ids: ids.slice(i, i + 100) });
+    const chunk = ids.slice(i, i + 100);
+    const { data, error } = await supabase.rpc('post_social_batch', { p_ids: chunk });
+    if (error) chunk.forEach((id) => failed.add(id));
     Object.assign(rows, (data as Record<string, Row> | null) || {});
   }
 
@@ -116,7 +119,8 @@ async function flush() {
       reactions,
       myReaction: viewer && r?.myReaction && isReactionEmoji(r.myReaction) ? r.myReaction : null,
     };
-    cache.set(key(viewer, postId), social);
+    // falha de rede: mostra vazio agora, mas não guarda (a próxima vez tenta de novo)
+    if (!failed.has(postId)) cache.set(key(viewer, postId), social);
     for (const cb of cbs) cb(social);
   }
 }

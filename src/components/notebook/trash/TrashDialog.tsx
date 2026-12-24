@@ -1,5 +1,6 @@
 'use client';
 
+import { useEscape } from '@/lib/ui/useEscape';
 /**
  * Lixeira do Notebook: notas, capítulos, canvases, verbetes, fontes e
  * categorias do Codex ficam aqui por 30 dias antes de sumirem de vez.
@@ -34,6 +35,7 @@ const ago = (at: string) => {
 };
 
 export function TrashDialog({ api, profileId, onRestoredEntries, onRestoredCodex, onClose }: { api: NotebookApi; profileId: string; onRestoredEntries: () => void; onRestoredCodex: () => void; onClose: () => void }) {
+  useEscape(onClose);
   const supabase = useMemo(() => createClient(), []);
   const [tab, setTab] = useState<Tab>('notas');
   const [project, setProject] = useState<string>('todos');

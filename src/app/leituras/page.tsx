@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { BellRing, Bookmark, BookOpen, Search, Trash2 } from 'lucide-react';
+import { BellRing, Bookmark, BookOpen, Compass, Search, Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { kindDef, partHref, statusLabel, workHref } from '@/lib/notebook/works';
 import { WorkCover } from '@/components/works/WorkCover';
@@ -43,7 +43,7 @@ interface PartLite {
   position: number;
 }
 
-type Tab = 'lendo' | 'marcadores' | 'seguindo';
+type Tab = 'lendo' | 'marcadores' | 'seguindo' | 'descobrir';
 
 export default function LeiturasPage() {
   const me = useMe();
@@ -55,6 +55,23 @@ export default function LeiturasPage() {
   const [marks, setMarks] = useState<Mark[]>([]);
   const [follows, setFollows] = useState<string[]>([]);
   const [q, setQ] = useState('');
+  const [discover, setDiscover] = useState<(W & { genre?: string })[] | null>(null);
+
+  // obras públicas da comunidade (as só para seguidores ou por link ficam fora)
+  useEffect(() => {
+    if (tab !== 'descobrir' || discover || !me.id) return;
+    void (async () => {
+      const { data } = await createClient()
+        .from('notebook_works')
+        .select('id, title, kind, status, cover_url, cover_color, genre')
+        .eq('is_public', true)
+        .eq('visibility', 'public')
+        .not('published_at', 'is', null)
+        .order('updated_at', { ascending: false })
+        .limit(60);
+      setDiscover((data || []) as (W & { genre?: string })[]);
+    })();
+  }, [tab, discover, me.id]);
 
   const load = useCallback(async () => {
     if (!me.id) return;
@@ -131,6 +148,7 @@ export default function LeiturasPage() {
     { id: 'lendo', label: 'Lendo', icon: BookOpen, n: prog?.filter((p) => works[p.work_id]).length || 0 },
     { id: 'marcadores', label: 'Marcadores', icon: Bookmark, n: marks.length },
     { id: 'seguindo', label: 'Seguindo', icon: BellRing, n: follows.filter((id) => works[id]).length },
+    { id: 'descobrir', label: 'Descobrir', icon: Compass, n: 0 },
   ];
 
   return (
@@ -224,6 +242,29 @@ export default function LeiturasPage() {
             </ul>
           )}
         </>
+      ) : tab === 'descobrir' ? (
+        discover === null ? (
+          <p className="wk-empty">Carregando…</p>
+        ) : !discover.length ? (
+          <p className="wk-empty">Ainda não há obras públicas. Quando alguém publicar pelo Sonnet, elas aparecem aqui.</p>
+        ) : (
+          <div className="wk-shelf-grid wk-lt-shelf">
+            {discover.map((w) => (
+              <div key={w.id} className="wk-shelf-item">
+                <Link href={workHref(w.id)}>
+                  <WorkCover title={w.title} kind={w.kind} cover={w.cover_url} color={w.cover_color} size="md" />
+                </Link>
+                <Link href={workHref(w.id)} className="wk-shelf-t">
+                  {w.title}
+                </Link>
+                <span className="wk-shelf-m">
+                  {kindDef(w.kind).label}
+                  {w.genre ? ` · ${w.genre}` : ''} · {statusLabel(w.status)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )
       ) : (
         (() => {
           const ws = follows.map((id) => works[id]).filter(Boolean);

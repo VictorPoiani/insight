@@ -238,11 +238,22 @@ const capivara = {
     <linearGradient id="cpFur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c08552"/><stop offset="1" stop-color="#7c4a26"/></linearGradient>
     <radialGradient id="cpOrange" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#fed7aa"/><stop offset="0.5" stop-color="#fb923c"/><stop offset="1" stop-color="#c2410c"/></radialGradient>
   </defs>
+  <!-- água morna da ofurô: ondinhas sob a capivara -->
+  <path d="M24 21.4 C 30 19.6, 36 23, 42 21.4 C 48 19.8, 54 23, 60 21.4 C 66 19.8, 72 23, 78 21.4 C 82 20.4, 86 21.6, 89 21.2" fill="none" stroke="#7dd3fc" stroke-width="1.1" stroke-linecap="round" opacity="0.85"/>
+  <path d="M30 23.6 C 34 22.6, 38 24.4, 42 23.6 M58 23.8 C 62 22.8, 66 24.6, 70 23.8" fill="none" stroke="#bae6fd" stroke-width="0.7" stroke-linecap="round" opacity="0.8"/>
+  <!-- vapor subindo -->
+  <g class="nx-a cr-float" style="transform-origin:50px 0px">
+    <path d="M30 6 C 28.6 4, 31.4 2.6, 30 0.4 C 29 -1, 30.4 -2.4, 30 -3.6" fill="none" stroke="#e0f2fe" stroke-width="0.9" stroke-linecap="round" opacity="0.75"/>
+    <path d="M60 2.6 C 58.8 0.8, 61.2 -0.4, 60 -2.4 C 59.2 -3.6, 60.4 -4.8, 60 -6" fill="none" stroke="#e0f2fe" stroke-width="0.8" stroke-linecap="round" opacity="0.65"/>
+  </g>
   <g class="nx-a cr-breathe" style="transform-origin:50px 16px">
     <!-- corpo -->
     <path d="M28 18 C 26 8, 40 3, 54 4 C 66 4.6, 72 9, 72 16 C 72 20, 66 21, 50 21 C 36 21, 29 21, 28 18 Z" fill="url(#cpFur)" stroke="${L}" stroke-width="0.9" stroke-linejoin="round"/>
     <path d="M34 9 C 38 6, 46 5, 52 5.6" fill="none" stroke="#e0b083" stroke-width="0.8" stroke-linecap="round" opacity="0.8"/>
     ${[36, 42, 48, 54, 60].map((x) => `<path d="M${x} 8 l 1 2" stroke="#6b3d1d" stroke-width="0.45" opacity="0.6"/>`).join('')}
+    ${[33, 39, 45, 51, 57, 63].map((x, i) => `<path d="M${x} ${12.6 + (i % 2) * 1.2} l 1.2 1.8" stroke="#6b3d1d" stroke-width="0.4" opacity="0.45"/>`).join('')}
+    <!-- barriga mais clara encostando na água -->
+    <path d="M32 19.4 C 42 20.6, 58 20.6, 68 19.2" fill="none" stroke="#d9a877" stroke-width="1.1" stroke-linecap="round" opacity="0.7"/>
     <!-- patinhas -->
     <path d="M34 20.6 C 34 22.6, 38 22.6, 38 20.6 M60 20.6 C 60 22.6, 64 22.6, 64 20.6" fill="#7c4a26" stroke="${L}" stroke-width="0.7"/>
     <!-- cabeça -->
@@ -252,6 +263,11 @@ const capivara = {
     <path d="M75 12.6 C 76.4 11.8, 78 11.8, 79 12.6" fill="none" stroke="#1c1917" stroke-width="0.8" stroke-linecap="round"/>
     <path d="M70 8.6 C 69.4 6.4, 71 5.2, 72.6 6.4 C 73 7.4, 72.4 8.4, 71.2 8.8" fill="#8a5530" stroke="${L}" stroke-width="0.6"/>
     <ellipse cx="81" cy="17" rx="1.6" ry="0.8" fill="#f4a3a3" opacity="0.6"/>
+    <path d="M70.8 7.4 C 70.6 6.6, 71.2 6.2, 71.8 6.8" fill="none" stroke="#e8a3a3" stroke-width="0.5" stroke-linecap="round"/>
+    <path d="M84 17.4 l 3 0.6 M84 18.2 l 2.6 1.4" stroke="${L}" stroke-width="0.3" stroke-linecap="round" opacity="0.6"/>
+    <!-- toalhinha dobrada debaixo da laranja -->
+    <path d="M73.4 7 C 75 5.8, 79 5.8, 80.8 7 L 80.4 8.6 C 78.6 7.8, 75.6 7.8, 73.8 8.6 Z" fill="#f8fafc" stroke="${L}" stroke-width="0.5" stroke-linejoin="round"/>
+    <path d="M74.6 7.6 h 5" stroke="#93c5fd" stroke-width="0.4" stroke-linecap="round"/>
     <!-- laranja equilibrada -->
     <g class="nx-a cr-bob" style="transform-origin:77px 4px">
       <circle cx="77" cy="2.8" r="3.6" fill="url(#cpOrange)" stroke="${L}" stroke-width="0.7"/>
@@ -280,6 +296,10 @@ const panda = {
   ${[[8, 30, -6], [90, 26, 8]].map(([x, y, r]) => `<g transform="rotate(${r} ${x} ${y})">
     <rect x="${(x as number) - 2.4}" y="${y}" width="4.8" height="62" rx="1.6" fill="url(#pdBamboo)" stroke="${L}" stroke-width="0.7"/>
     ${[14, 30, 46].map((o) => `<rect x="${(x as number) - 2.8}" y="${(y as number) + o}" width="5.6" height="1.6" rx="0.8" fill="#365314"/>`).join('')}
+    ${[2, 17, 33, 49].map((o) => `<path d="M${(x as number) - 1.1} ${(y as number) + o + 1.2} l 0 ${o === 49 ? 10 : 11}" stroke="#ecfccb" stroke-width="0.6" stroke-linecap="round" opacity="0.7"/>`).join('')}
+    <!-- raminho com folhas saindo do nó -->
+    <path d="M${(x as number) + 2.4} ${(y as number) + 30.8} C ${(x as number) + 5} ${(y as number) + 29}, ${(x as number) + 6.6} ${(y as number) + 27.6}, ${(x as number) + 7.6} ${(y as number) + 25.4}" fill="none" stroke="#4d7c0f" stroke-width="0.7" stroke-linecap="round"/>
+    <path d="M${(x as number) + 7.6} ${(y as number) + 25.4} c 1.6 -2.6 4.4 -3.6 6.8 -3.4 c -1.4 2.2 -4 3.6 -6.8 3.4 Z" fill="#84cc16" stroke="${L}" stroke-width="0.45"/>
   </g>`).join('')}`,
   front: `
   <defs>
@@ -288,11 +308,21 @@ const panda = {
   </defs>
   <!-- folhas balançando -->
   ${[[10, 28, -40, 0], [14, 34, -10, 0.4], [88, 24, 40, 0.2], [86, 31, 10, 0.6]].map(([x, y, r, d]) => `<g class="nx-a cr-sway" style="transform-origin:${x}px ${y}px;animation-delay:${d}s"><path transform="rotate(${r} ${x} ${y})" d="M${x} ${y} C ${(x as number) + 4} ${(y as number) - 3}, ${(x as number) + 10} ${(y as number) - 3}, ${(x as number) + 14} ${y} C ${(x as number) + 10} ${(y as number) + 3}, ${(x as number) + 4} ${(y as number) + 3}, ${x} ${y} Z" fill="url(#pdLeaf)" stroke="${L}" stroke-width="0.6"/></g>`).join('')}
+  <!-- borboletinha pousando no bambu -->
+  <g class="nx-a cr-bee" style="transform-origin:84px 46px">
+    <g transform="translate(84 46)">
+      <path class="nx-a cr-wing" style="transform-origin:0px 0px" d="M0 0 C -2.4 -3, -4.6 -1.8, -3.8 0.4 C -3.2 1.8, -1.2 1.4, 0 0 Z M0 0 C -1.6 1.2, -2.8 3, -1.4 3.4 C -0.4 3.6, 0 1.8, 0 0 Z" fill="#fbbf24" stroke="${L}" stroke-width="0.4"/>
+      <path class="nx-a cr-wing cr-delay" style="transform-origin:0px 0px" d="M0 0 C 2.4 -3, 4.6 -1.8, 3.8 0.4 C 3.2 1.8, 1.2 1.4, 0 0 Z M0 0 C 1.6 1.2, 2.8 3, 1.4 3.4 C 0.4 3.6, 0 1.8, 0 0 Z" fill="#fb923c" stroke="${L}" stroke-width="0.4"/>
+      <path d="M0 -1.4 L 0 1.8" stroke="${L}" stroke-width="0.7" stroke-linecap="round"/>
+    </g>
+  </g>
   <!-- panda espiando por baixo -->
   <g class="nx-a cr-bob" style="transform-origin:50px 96px">
     <circle cx="38" cy="80" r="5" fill="#111827" stroke="#000" stroke-width="0.5"/>
     <circle cx="62" cy="80" r="5" fill="#111827" stroke="#000" stroke-width="0.5"/>
     <path d="M30 98 C 28 86, 38 78, 50 78 C 62 78, 72 86, 70 98 Z" fill="url(#pdFace)" stroke="${L}" stroke-width="0.9"/>
+    <path d="M47.6 78.2 l 0.8 -1.8 l 1 1.5 l 1 -1.9 l 0.8 1.9 l 1 -1.4 l 0.5 1.8" fill="url(#pdFace)" stroke="${L}" stroke-width="0.6" stroke-linejoin="round"/>
+    <path d="M35 84 C 38 81, 42 80, 46 80" fill="none" stroke="#ffffff" stroke-width="0.9" stroke-linecap="round"/>
     <path d="M39 86 C 36 86, 35 90, 38 91.6 C 41 93, 44 90, 43 87.4 C 42.4 86.4, 40.6 86, 39 86 Z" fill="#111827"/>
     <path d="M61 86 C 64 86, 65 90, 62 91.6 C 59 93, 56 90, 57 87.4 C 57.6 86.4, 59.4 86, 61 86 Z" fill="#111827"/>
     <g class="nx-a cr-blink" style="transform-origin:50px 89px">

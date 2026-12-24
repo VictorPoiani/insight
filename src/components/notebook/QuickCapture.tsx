@@ -6,11 +6,12 @@
  * Caixa de entrada do Notebook, de onde pode ser movido para um projeto ou
  * arrastado para um canvas. Sem rede, fica guardado e sobe depois.
  */
-import { notify } from '@/lib/ui/feedback';
+import { notify, notifySoft } from '@/lib/ui/feedback';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
+import { useEscape } from '@/lib/ui/useEscape';
 import { createClient } from '@/lib/supabase/client';
-import { enqueueWrite, isNetworkError } from '@/lib/notebook/localStore';
+import { enqueueWrite, idbGet, isNetworkError } from '@/lib/notebook/localStore';
 
 export const QUICK_CAPTURE_EVENT = 'insight-quick-capture';
 export const QUICK_CAPTURED_EVENT = 'insight-quick-captured';
@@ -56,6 +57,8 @@ export function QuickCapture() {
   const [text, setText] = useState('');
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'queued' | 'denied'>('idle');
   const ta = useRef<HTMLTextAreaElement>(null);
+  // Esc pela pilha comum: fecha só a captura (não sai do modo foco nem fecha o que está atrás)
+  useEscape(() => setOpen(false), open);
   /** a conta tem o Notebook? (null = ainda não sabe) */
   const allowed = useRef<boolean | null>(null);
   useEffect(() => {
@@ -96,7 +99,24 @@ export function QuickCapture() {
     const { title, content } = captureToNote(text);
     const id = crypto.randomUUID();
     let cache = readCache();
+    // nunca capturou com rede: usa o acesso guardado pelo Sonnet e procura a
+    // Caixa de entrada na lista guardada no aparelho
+    if (!cache?.profileId && !navigator.onLine) {
+      try {
+        const v = JSON.parse(localStorage.getItem('insight-nb-viewer') || 'null') as { id?: string } | null;
+        if (v?.id) {
+          const meta = (await idbGet<{ id: string; template: string; archived_at: string | null }[]>('docs', `${v.id}:meta`)) || [];
+          const inbox = meta.find((m) => m.template === 'inbox' && !m.archived_at)?.id ?? null;
+          cache = { profileId: v.id, inboxId: inbox };
+          writeCache(cache);
+        }
+      } catch {
+        /* sem acesso guardado: segue o caminho normal (e falha com aviso) */
+      }
+    }
     try {
+      // sem rede e já sabendo de quem é: direto para a fila, sem esperar a rede falhar
+      if (cache?.profileId && navigator.onLine === false) throw new Error('Failed to fetch (offline)');
       // perfil e acesso (guardados para funcionar sem rede da próxima vez)
       if (!cache?.profileId || navigator.onLine) {
         const [{ data: pid, error }, { data: allowed }] = await Promise.all([supabase.rpc('current_profile_id'), supabase.rpc('notebook_has_access')]);
@@ -134,6 +154,7 @@ export function QuickCapture() {
         }
         await enqueueWrite(cache.profileId, { table: 'notebook_items', op: 'insert', id, row: { id, profile_id: cache.profileId, parent_id: cache.inboxId, kind: 'note', template: 'markdown', title, content, position: Date.now() % 1_000_000_000 } });
         setState('queued');
+        window.dispatchEvent(new CustomEvent(QUICK_CAPTURED_EVENT, { detail: { id } }));
       } else {
         setState('idle');
         notify('Não foi possível guardar a ideia agora.');
@@ -142,6 +163,7 @@ export function QuickCapture() {
     }
     setText('');
     setTimeout(() => setOpen(false), 700);
+    notifySoft('Ideia guardada na Caixa de entrada.', 'success');
   };
 
   if (!open) return null;
@@ -153,7 +175,6 @@ export function QuickCapture() {
         aria-label="Capturar ideia"
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') setOpen(false);
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save();
         }}
       >

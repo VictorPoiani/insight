@@ -16,6 +16,7 @@ import { moderateNow } from '@/components/moderation/ModerationHost';
 import { SpotifySearchModal } from './SpotifySearchModal';
 import ContributorLevelPill from '@/components/ContributorLevelPill';
 import { CosmeticAvatar, CosmeticName, CosmeticTag } from '@/components/nitro/Cosmetics';
+import { BannerArt, useProfileBanner } from '@/components/nitro/NitroBanner';
 import { useNitro } from '@/components/nitro/NitroProvider';
 import { setMyBirthday, useMyBirthday } from '@/lib/account/birthday';
 import {
@@ -525,6 +526,8 @@ export function ProfileHeader({
 
   // Estados de Sessão e Follows
   const [loggedUserProfile, setLoggedUserProfile] = useState<Profile | null>(null);
+  // a sessão ainda está carregando: "Seguir" espera (antes mandava a pessoa logada para /login)
+  const [viewerResolved, setViewerResolved] = useState(false);
   const { hasAccess: hasNitroAccess, viewer: nitroViewer } = useNitro();
   const isOwnProfile = Boolean(nitroViewer && nitroViewer.id === profile.id);
   const [shareProfileOpen, setShareProfileOpen] = useState(false);
@@ -551,6 +554,8 @@ export function ProfileHeader({
   const [newLinkLabel, setNewLinkLabel] = useState('');
   const [savingLinks, setSavingLinks] = useState(false);
 
+  // banner animado do Nitro fica no lugar da capa
+  const nitroBanner = useProfileBanner(profile);
   const [coverUrl, setCoverUrl] = useState(
     profile.cover_url || profile.banner_url || ''
   );
@@ -785,10 +790,11 @@ export function ProfileHeader({
       setIsFollowingProfile(Boolean(followRow));
     }
 
-    loadSessionAndFollowState();
+    loadSessionAndFollowState().finally(() => setViewerResolved(true));
   }, [profile.id, refreshTotalFollowersCount, supabase]);
 
   async function handleFollowOrSubscribeClick() {
+    if (!viewerResolved) return;
     // 1. Visitante sem conta é enviado para /login
     if (!loggedUserProfile) {
       window.location.href = '/login';
@@ -806,18 +812,26 @@ export function ProfileHeader({
 
     try {
       if (isFollowingProfile) {
-        await supabase
+        const { error } = await supabase
           .from('follows')
           .delete()
           .eq('follower_id', loggedUserProfile.id)
           .eq('following_id', profile.id);
+        if (error) {
+          notify('Não foi possível deixar de seguir agora. Tente de novo.', 'error');
+          return;
+        }
 
         setIsFollowingProfile(false);
       } else {
-        await supabase.from('follows').insert({
+        const { error } = await supabase.from('follows').insert({
           follower_id: loggedUserProfile.id,
           following_id: profile.id,
         });
+        if (error && !/23505|duplicate/i.test(`${(error as { code?: string }).code || ''} ${error.message}`)) {
+          notify('Não foi possível seguir agora. Tente de novo.', 'error');
+          return;
+        }
 
         setIsFollowingProfile(true);
 
@@ -1239,7 +1253,9 @@ export function ProfileHeader({
         className={`relative w-full h-52 bg-surface border-b border-border overflow-hidden group ${isAdmin ? 'cursor-pointer' : ''
           }`}
       >
-        {coverUrl ? (
+        {nitroBanner ? (
+          <BannerArt item={nitroBanner} parallax />
+        ) : coverUrl ? (
           <img
             src={coverUrl}
             alt="Capa do perfil"
@@ -1565,7 +1581,8 @@ export function ProfileHeader({
             {loggedUserProfile?.id !== profile.id ? (
               <button
                 type="button"
-                disabled={followLoading}
+                disabled={followLoading || !viewerResolved}
+                aria-busy={!viewerResolved || undefined}
                 onClick={handleFollowOrSubscribeClick}
                 className={`px-4 py-1.5 rounded-full font-bold text-xs transition-colors flex items-center gap-1.5 shadow-md whitespace-nowrap shrink-0 ${isFollowingOrSubscribed
                     ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/25'
@@ -1644,14 +1661,13 @@ export function ProfileHeader({
           </p>
         )}
 
-        <div className="mt-2.5 flex items-center gap-1.5 text-xs font-bold text-[#00ccff]">
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span>
-            {isFounderProfile || profile.role === 'admin'
-              ? 'Conta Verificada · Fundador'
-              : 'Conta Verificada · Equipe'}
-          </span>
-        </div>
+        {/* selo da equipe: só fundador, administradores e moderadores (antes aparecia em todo perfil) */}
+        {(isFounderProfile || profile.role === 'admin' || profile.role === 'moderator') && (
+          <div className="mt-2.5 flex items-center gap-1.5 text-xs font-bold text-[#00ccff]">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>{isFounderProfile ? 'Conta Verificada · Fundador' : 'Conta Verificada · Equipe'}</span>
+          </div>
+        )}
 
         {/* Card Expansível: Edição de Perfil */}
         {isAdmin && expandEdit && (

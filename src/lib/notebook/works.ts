@@ -42,6 +42,8 @@ export interface Work {
   status: WorkStatus;
   to_feed: boolean;
   is_public: boolean;
+  /** public: todos os logados (Leituras e feed) · followers: só quem segue o autor · link: só com o link */
+  visibility: WorkVisibility;
   followers_count: number;
   published_at: string | null;
   created_at: string;
@@ -62,7 +64,13 @@ export interface WorkPart {
   updated_at: string;
 }
 
-export const WORK_COLUMNS = 'id, profile_id, item_id, title, kind, synopsis, cover_url, cover_color, genre, status, to_feed, is_public, followers_count, published_at, created_at, updated_at';
+export type WorkVisibility = 'public' | 'followers' | 'link';
+export const WORK_VISIBILITY: { id: WorkVisibility; label: string; hint: string }[] = [
+  { id: 'public', label: 'Pública', hint: 'Qualquer pessoa logada lê; aparece em Leituras, na sua vitrine e pode ir ao feed.' },
+  { id: 'followers', label: 'Só seguidores', hint: 'Só quem segue você lê. Fica fora de Leituras e do feed.' },
+  { id: 'link', label: 'Por link', hint: 'Só quem tem o link lê. Fica fora de Leituras, da vitrine e do feed.' },
+];
+export const WORK_COLUMNS = 'id, profile_id, item_id, title, kind, synopsis, cover_url, cover_color, genre, status, to_feed, is_public, visibility, followers_count, published_at, created_at, updated_at';
 export const PART_META_COLUMNS = 'id, work_id, item_id, position, title, words, published_at, released_at, post_id, source_updated_at, updated_at';
 
 /** tipo de obra sugerido pelo projeto ou pelos textos de dentro */

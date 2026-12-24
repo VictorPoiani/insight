@@ -72,6 +72,25 @@ export function CodexArticle({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [entry.id]
   );
+  // fechar a aba no meio da espera também grava
+  useEffect(() => {
+    const now = () => {
+      if (!timer.current || !Object.keys(pending.current).length) return;
+      window.clearTimeout(timer.current);
+      timer.current = null;
+      const p = pending.current;
+      pending.current = {};
+      // a fila grava na hora num diário síncrono (a aba pode morrer antes da rede ou do IndexedDB)
+      void w.entriesApi.update(entry.id, p);
+    };
+    window.addEventListener('beforeunload', now, true);
+    window.addEventListener('pagehide', now, true);
+    return () => {
+      window.removeEventListener('beforeunload', now, true);
+      window.removeEventListener('pagehide', now, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entry.id]);
 
   const live = w.api.items[item.id] || item;
   const saveCodex = (next: CodexData, debounce = 500) => w.api.update(item.id, { data: { ...live.data, codex: next } }, { debounce });

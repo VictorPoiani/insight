@@ -1,11 +1,22 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { NOTEBOOK_NAME } from '@/lib/notebook/copy';
-import { SonnetPen } from './SonnetMark';
+import { SonnetMark } from './SonnetMark';
+import { SonnetGlyphArt } from './SonnetShuffle';
+import { SONNET_GLYPHS } from './sonnetGlyphs';
 
 /** a abertura dura sempre isto */
-export const SPLASH_MS = 3000;
+export const SPLASH_MS = 5000;
+
+/**
+ * Linha do tempo da colagem (ms desde o início): o S passa pelos 14 estilos,
+ * rápido no começo e desacelerando como uma roleta; em CHIP_AT bate a logo
+ * oficial e o resto do nome cai no lugar, letra por letra.
+ */
+const GAPS = [0, 110, 110, 115, 120, 130, 140, 155, 170, 190, 215, 245, 280, 320];
+const STEPS = GAPS.reduce<number[]>((acc, g, i) => [...acc, (i ? acc[i - 1] : 350) + g], []);
+const CHIP_AT = STEPS[STEPS.length - 1] + 380;
 
 declare global {
   interface Window {
@@ -20,26 +31,61 @@ function openedAt() {
   return window.__snOpenAt;
 }
 
+/** ordem dos estilos sorteada uma vez por abertura (mesma semente nas duas telas) */
+function orderFor(seed: number) {
+  const o = SONNET_GLYPHS.map((_, i) => i);
+  let s = Math.floor(seed * 1000) % 2147483647 || 1;
+  for (let i = o.length - 1; i > 0; i--) {
+    s = (s * 16807) % 2147483647;
+    const j = s % (i + 1);
+    [o[i], o[j]] = [o[j], o[i]];
+  }
+  return o;
+}
+
 function Panel({ leaving = false }: { leaving?: boolean }) {
-  const name = useRef<HTMLSpanElement>(null);
   const [vars, setVars] = useState<Record<string, string>>({});
+  const [step, setStep] = useState(-1);
+  const [order, setOrder] = useState<number[]>([]);
+
   useLayoutEffect(() => {
-    const off = Math.min(SPLASH_MS, performance.now() - openedAt());
-    setVars({ '--sn-off': `-${Math.round(off)}ms`, '--sn-w': `${name.current?.offsetWidth || 230}px` });
+    const t0 = openedAt();
+    const off = Math.min(SPLASH_MS, performance.now() - t0);
+    setVars({ '--sn-off': `-${Math.round(off)}ms` });
+    setOrder(orderFor(t0));
   }, []);
+
+  // a roleta de S: continua de onde estava se a tela foi trocada no meio
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const elapsed = performance.now() - openedAt();
+    const timers: number[] = [];
+    STEPS.forEach((at, i) => {
+      if (at + 150 < elapsed) return;
+      timers.push(window.setTimeout(() => setStep(i), Math.max(0, at - elapsed)));
+    });
+    timers.push(window.setTimeout(() => setStep(-2), Math.max(0, CHIP_AT - elapsed)));
+    if (elapsed >= CHIP_AT) setStep(-2);
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, []);
+
+  const g = step >= 0 && order.length ? SONNET_GLYPHS[order[step % order.length]] : null;
   return (
     <div className="nb-splash" data-leaving={leaving} role="status" aria-label={`Abrindo o ${NOTEBOOK_NAME}`}>
       <div className="nb-splash-inner sn-open" style={vars as React.CSSProperties}>
         <div className="sn-stage">
-          <span ref={name} className="sn-name">
-            {NOTEBOOK_NAME}
+          <span className="sn-chip" aria-hidden="true">
+            {g && <SonnetGlyphArt key={step} g={g} className="sn-chip-roll" />}
+            <SonnetMark className="sn-chip-final" />
           </span>
-          <svg className="sn-flourish" viewBox="0 0 200 18" preserveAspectRatio="none" aria-hidden="true">
-            <path pathLength={1} d="M4 9c30-7 60 6 96 1s62-7 86-2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            <circle cx="195" cy="9" r="3" fill="currentColor" />
-          </svg>
-          <span className="sn-penbox" aria-hidden="true">
-            <SonnetPen />
+          <span className="sn-name" aria-hidden="true">
+            {NOTEBOOK_NAME.slice(1)
+              .split('')
+              .map((c, i) => (
+                <i key={i} style={{ '--k': i } as React.CSSProperties}>
+                  {c}
+                </i>
+              ))}
           </span>
         </div>
         <span className="sn-progress" aria-hidden="true">
@@ -58,7 +104,7 @@ export function NotebookSplash() {
 
 /**
  * Saída da abertura: a área de trabalho já montou por baixo; a abertura
- * completa os 3 segundos e se desfaz.
+ * completa os 5 segundos e se desfaz.
  */
 export function NotebookSplashExit() {
   const [state, setState] = useState<'show' | 'leaving' | 'gone'>('show');

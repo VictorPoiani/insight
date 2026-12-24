@@ -28,6 +28,7 @@ async function flush() {
   const liked = new Set<string>();
   const reposted = new Set<string>();
   const saved = new Set<string>();
+  const failed = new Set<string>();
   for (let i = 0; i < ids.length; i += 150) {
     const chunk = ids.slice(i, i + 150);
     const [likes, reposts, saves] = await Promise.all([
@@ -35,13 +36,15 @@ async function flush() {
       supabase.from('post_reposts').select('post_id').eq('profile_id', profileId).in('post_id', chunk),
       supabase.from('post_saves').select('post_id').eq('profile_id', profileId).in('post_id', chunk),
     ]);
+    if (likes.error || reposts.error || saves.error) chunk.forEach((id) => failed.add(id));
     for (const r of saves.data || []) saved.add((r as { post_id: string }).post_id);
     for (const r of likes.data || []) liked.add((r as { post_id: string }).post_id);
     for (const r of reposts.data || []) reposted.add((r as { post_id: string }).post_id);
   }
   for (const [id, cbs] of batch) {
     const f = { liked: liked.has(id), reposted: reposted.has(id), saved: saved.has(id) };
-    cache.set(`${profileId}:${id}`, f);
+    // falha de rede: não guarda "não curtido" (a próxima vez tenta de novo)
+    if (!failed.has(id)) cache.set(`${profileId}:${id}`, f);
     for (const cb of cbs) cb(f);
   }
 }

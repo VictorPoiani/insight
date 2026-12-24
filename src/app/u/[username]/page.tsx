@@ -20,6 +20,7 @@ import {
 import { SHOWCASE_TAB_ID, WorkShowcase, useShowcaseTab } from '@/components/works/WorkShowcase';
 import dynamic from 'next/dynamic';
 import { useProgressiveList } from '@/lib/useProgressiveList';
+import { useMyBlocks } from '@/lib/blocks';
 // o editor (pesado) só é baixado por quem pode publicar neste perfil
 /** posts por página no perfil */
 const PROFILE_PAGE = 30;
@@ -135,6 +136,10 @@ function UserProfileContent() {
   const [isOwner, setIsOwner] = useState(false);
   const showcase = useShowcaseTab(profile?.id, isOwner);
   const [isStaff, setIsStaff] = useState(false);
+  // silenciado/bloqueado por quem vê: um aviso só no lugar de uma faixa por post
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  const myBlocks = useMyBlocks(viewerId);
+  const [showBlocked, setShowBlocked] = useState(false);
   const [loading, setLoading] = useState(true);
 
   function handleSelectTopicTab(nextTab: FeedTabItem) {
@@ -195,6 +200,7 @@ function UserProfileContent() {
 
       setIsOwner(ownerMatch || founderSelfMatch);
       setIsStaff(Boolean(staffMatch));
+      setViewerId(myProfile?.id ?? null);
     } else {
       setIsOwner(false);
       setIsStaff(false);
@@ -305,6 +311,7 @@ function UserProfileContent() {
   }
 
   const canManageProfile = isOwner || isStaff;
+  const ownerBlock = profile && !isOwner ? myBlocks.get(profile.id) : undefined;
 
   const { visiblePosts, counts } = useMemo(() => {
     let publicTotal = 0;
@@ -588,6 +595,19 @@ function UserProfileContent() {
             </LoadMoreSentinel>
           )}
         </>
+      ) : ownerBlock && !showBlocked ? (
+        <div className="py-12 px-6 text-center space-y-3">
+          <p className="text-sm font-bold text-primary">
+            Você {ownerBlock === 'block' ? 'bloqueou' : 'silenciou'} @{profile.username}
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowBlocked(true)}
+            className="px-4 py-2 rounded-full border border-border text-xs font-bold text-primary hover:border-accent/60"
+          >
+            Mostrar as publicações
+          </button>
+        </div>
       ) : visiblePosts.length === 0 ? (
         <div className="py-16 text-center text-xs text-muted">
           Nenhuma publicação encontrada nesta aba.
@@ -600,6 +620,7 @@ function UserProfileContent() {
               post={post}
               author={profile}
               isAdmin={canManageProfile}
+              blockNoticeShown={Boolean(ownerBlock)}
               onDelete={(deletedId) =>
                 setPosts((prev) => prev.filter((p) => p.id !== deletedId))
               }

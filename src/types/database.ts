@@ -77,7 +77,9 @@ export type PostBlockType =
   | 'table'
   | 'mindmap'
   | 'roadmap'
-  | 'carousel';
+  | 'carousel'
+  /** cartão de uma parte nova de obra (gerado pelo banco ao publicar) */
+  | 'work_part';
 
 export type FontStyleType = 'sans' | 'serif' | 'mono';
 /** Largura da imagem no card, em % (atalhos 25/50/75/100 ou valor livre). */
@@ -278,6 +280,18 @@ export interface PostBlock {
   postVisibility?: PostVisibility;
   /** bloco 'carousel': fotos na ordem em que aparecem */
   carouselImages?: CarouselImage[];
+  /** bloco 'work_part' */
+  workId?: string;
+  partId?: string;
+  workTitle?: string;
+  partTitle?: string;
+  label?: string;
+  genre?: string;
+  cover?: string | null;
+  coverColor?: string | null;
+  excerpt?: string;
+  words?: number;
+  url?: string;
 
   gridSpan?: number;
   gridStart?: number;
@@ -416,6 +430,8 @@ export interface CustomTopic {
   banner_r2_key?: string | null;
   description_blocks?: PostBlock[] | null;
   workspace_data?: TopicWorkspaceData | null;
+  /** tópico de planejamento editado no Sonnet: a nota de onde vem o conteúdo */
+  notebook_item_id?: string | null;
   created_at: string;
   moderation_status?: 'pending' | 'approved' | 'review' | 'blocked' | 'appealed';
   is_nsfw?: boolean;

@@ -11,10 +11,14 @@
   --nb-line: var(--border);
   --nb-ink: var(--primary);
   --nb-ink-2: var(--secondary);
-  --nb-ink-3: var(--muted);
+  /* um pouco mais forte que o --muted do app: texto pequeno de abas e botões passa de 4,5:1 */
+  --nb-ink-3: color-mix(in srgb, var(--muted) 80%, var(--primary) 20%);
   --nb-hl: var(--accent);
   --nb-hl-soft: var(--accent-soft);
-  --nb-link: color-mix(in srgb, var(--accent) 75%, #a78bfa 25%);
+  /* um pouco da cor do texto: contraste ≥4,5:1 nos temas claro e escuro */
+  --nb-link: color-mix(in srgb, color-mix(in srgb, color-mix(in srgb, var(--accent) 75%, #a78bfa 25%) 88%, var(--primary) 12%) 78%, var(--nb-ink) 22%);
+  /* cor de destaque para texto sobre o fundo suave de destaque (contraste) */
+  --nb-hl-ink: color-mix(in srgb, var(--accent) 72%, var(--primary) 28%);
   --nb-ribbon: 52px;
   position: fixed;
   inset: 0;
@@ -43,6 +47,8 @@
   border-right: 1px solid var(--nb-line);
   background: color-mix(in srgb, var(--nb-bg) 70%, #000 30%);
 }
+/* tema claro: a faixa não escurece (os ícones cinza ficavam quase invisíveis) */
+[data-theme='light'] .nb-ribbon { background: color-mix(in srgb, var(--nb-bg) 94%, #000 6%); }
 .nb-ribbon-btn {
   position: relative;
   width: 36px;
@@ -159,7 +165,9 @@
   gap: 6px;
   height: 32px;
   max-width: 200px;
-  min-width: 0;
+  /* muitas abas: rolam na barra em vez de virarem só uma letra */
+  min-width: 120px;
+  flex-shrink: 1;
   padding: 0 8px 0 10px;
   border-radius: 9px 9px 0 0;
   font-size: 12px;
@@ -168,6 +176,7 @@
   cursor: pointer;
 }
 .nb-tab:hover { color: var(--nb-ink); background: var(--nb-pane-2); }
+.nb-tab[data-active='true'] { min-width: 140px; flex-shrink: 0; }
 .nb-tab[data-active='true'] {
   color: var(--nb-ink);
   background: var(--nb-bg);
@@ -3330,7 +3339,7 @@ a.nb-cv-credit:hover { color: var(--nb-ink-2); text-decoration: underline; text-
 @media (max-width: 767px) {
   /* abas abertas: as inativas viram só o ícone, a ativa mostra o título */
   .nb-tab { flex-shrink: 0; }
-  .nb-tab:not([data-active='true']) { padding: 0 11px; }
+  .nb-tab:not([data-active='true']) { padding: 0 11px; min-width: 0; }
   .nb-tab:not([data-active='true']) > .truncate,
   .nb-tab:not([data-active='true']) > button:last-child { display: none; }
   .nb-tab[data-active='true'] { flex-shrink: 1; min-width: 110px; max-width: 62vw; }
@@ -3488,6 +3497,16 @@ a.nb-cv-credit:hover { color: var(--nb-ink-2); text-decoration: underline; text-
 .nb-wp-check { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; font-size: 13px; color: var(--nb-ink); }
 .nb-wp-check input { margin-top: 3px; width: 15px; height: 15px; accent-color: var(--nb-hl); flex-shrink: 0; }
 .nb-wp-check small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--nb-ink-3); }
+.nb-wp-check[data-disabled] { cursor: default; }
+.nb-wp-check[data-disabled] > span { color: var(--nb-ink-2); }
+.nb-wp-cover-up { position: absolute; left: 8px; right: 8px; bottom: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; border-radius: 8px; background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(6px); color: #fff; font-size: 11.5px; font-weight: 700; cursor: pointer; opacity: 0.92; }
+.nb-wp-cover-up:hover { opacity: 1; background: rgba(0, 0, 0, 0.7); }
+.nb-wp-cover-up:focus-within { outline: 2px solid var(--nb-hl); outline-offset: 2px; }
+.nb-wp-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 9px; border: 1px solid var(--nb-line); background: var(--nb-bg, var(--nb-pane-2)); width: fit-content; }
+.nb-wp-seg button { height: 28px; padding: 0 11px; border-radius: 7px; font-size: 12.5px; font-weight: 600; color: var(--nb-ink-2); }
+.nb-wp-seg button:hover { color: var(--nb-ink); }
+.nb-wp-seg button[data-on='true'] { background: var(--nb-hl-soft); color: var(--nb-hl); }
+.nb-wp-vhint { font-size: 11.5px; color: var(--nb-ink-3); line-height: 1.45; }
 .nb-wp-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--nb-line); font-size: 12.5px; font-weight: 600; color: var(--nb-ink); white-space: nowrap; }
 .nb-wp-btn:hover:not(:disabled) { background: var(--nb-pane-2); }
 .nb-wp-btn.is-main { background: var(--nb-hl); border-color: transparent; color: #fff; }
@@ -3553,7 +3572,8 @@ a.nb-cv-credit:hover { color: var(--nb-ink-2); text-decoration: underline; text-
 @media (min-width: 901px) {
   .nb-gen { gap: 0; }
   .nb-gen-rail { position: static; padding-right: 32px; border-right: 1px solid var(--w-line); align-self: stretch; }
-  .nb-gen-rail > * { position: sticky; top: 12px; }
+  /* o bloco inteiro gruda (filho a filho, cada um ia para o mesmo topo e se empilhava) */
+  .nb-gen-rail > .nb-gen-rail-in { position: sticky; top: 12px; }
   .nb-gen > :not(.nb-gen-rail) { padding-left: 40px; }
 }
 @media (min-width: 961px) {
@@ -3669,10 +3689,30 @@ a.nb-cv-credit:hover { color: var(--nb-ink-2); text-decoration: underline; text-
 }
 /* alvo de toque mínimo (~40px) sem mudar o desenho: área invisível em volta de botões pequenos */
 @media (pointer: coarse) {
+  .nb-tree-row { height: 40px; }
   :where(.nb-app :is(button, [role='button']):not(.nb-seg button, .nb-ribbon-btn, .nb-sh-c)) { position: relative; }
-  :where(.nb-app :is(button, [role='button']):not(.nb-seg button, .nb-ribbon-btn, .nb-sh-c))::after { content: ''; position: absolute; inset: -7px -3px; }
+  :where(.nb-app :is(button, [role='button']):not(.nb-seg button, .nb-ribbon-btn, .nb-sh-c))::after { content: ''; position: absolute; inset: -8px -6px; }
   .nb-seg button { min-height: 34px; }
   :where(.nb-app) input[type='checkbox'] { width: 20px; height: 20px; }
 }
 
 .nb-tab-open { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; color: inherit; font: inherit; text-align: left; }
+
+/* celular: teclado aberto esconde a barra inferior (sobra espaço para o texto),
+   botões da barra com alvo de 44px e a barra de formatação mostra que rola */
+@media (max-width: 767px) {
+  .nb-app[data-kb='true'] .nb-ribbon { display: none; }
+  /* muitos botões: a barra rola de lado em vez de espremer cada um abaixo de 40px */
+  .nb-ribbon { overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
+  .nb-ribbon::-webkit-scrollbar { display: none; }
+  .nb-ribbon-btn { width: 44px; min-width: 42px; flex-shrink: 0; height: 44px; }
+  .nb-ribbon > :first-child { margin-left: auto; }
+  .nb-ribbon > :last-child { margin-right: auto; }
+  .nb-rich-toolbar { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+}
+
+/* nota de planejamento ligada a um tópico do perfil */
+.nb-topic-link { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 16px 0; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--nb-line); background: var(--nb-pane-2); font-size: 12.5px; color: var(--nb-ink-2); }
+.nb-topic-link strong { color: var(--nb-ink); font-weight: 600; }
+.nb-topic-link a { margin-left: auto; font-weight: 700; color: var(--nb-link); white-space: nowrap; }
+.nb-topic-link a:hover { text-decoration: underline; }

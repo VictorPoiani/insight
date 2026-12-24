@@ -3,6 +3,7 @@
 import { OnlineDot, usePresence } from '@/components/presence/PresenceProvider';
 import { useEffect, useState, useCallback, useMemo, useRef, Suspense } from 'react';
 import Link from 'next/link';
+import { notify } from '@/lib/ui/feedback';
 import { CosmeticAvatar, CosmeticName, CosmeticTag } from '@/components/nitro/Cosmetics';
 import { useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -217,9 +218,13 @@ function CommunityHomeFeed() {
   const loadExploreData = useCallback(async () => {
     setLoading(true);
 
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    // cookie de sessão corrompido não pode deixar a home sem feed: segue como visitante
+    let session: Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session'] = null;
+    try {
+      session = (await supabase.auth.getSession()).data.session;
+    } catch {
+      session = null;
+    }
 
     let currentLogged: Profile | null = null;
 
@@ -316,6 +321,89 @@ function CommunityHomeFeed() {
     setLoadingMore(false);
   }, [posts, postsHasMore, profilesMap, supabase, fillAuthors]);
 
+  // seguir/bloquear em outro lugar (menu do post, perfil): atualiza quem eu sigo
+  useEffect(() => {
+    const me = loggedProfile?.id;
+    if (!me) return;
+    const on = async () => {
+      const { data } = await supabase.from('follows').select('following_id').eq('follower_id', me);
+      if (data) setFollowingIds(new Set(data.map((r) => r.following_id)));
+    };
+    window.addEventListener('insight:follows-changed', on);
+    return () => window.removeEventListener('insight:follows-changed', on);
+  }, [loggedProfile?.id, supabase]);
+
+  // ---------------------------------------------------- aba Seguindo
+  // consulta própria (só de quem eu sigo), em vez de filtrar o feed geral
+  const [followPosts, setFollowPosts] = useState<Post[] | null>(null);
+  const [followHasMore, setFollowHasMore] = useState(true);
+  const [followError, setFollowError] = useState(false);
+  const followLoadingRef = useRef(false);
+  const followKey = Array.from(followingIds).sort().join(',');
+  const followAuthors = useMemo(() => {
+    const ids = [...followingIds];
+    if (loggedProfile?.id) ids.unshift(loggedProfile.id);
+    return ids;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followKey, loggedProfile?.id]);
+  const loadFollowPage = useCallback(
+    async (reset: boolean) => {
+      if (followLoadingRef.current) return;
+      if (!followAuthors.length) {
+        setFollowPosts([]);
+        setFollowHasMore(false);
+        return;
+      }
+      followLoadingRef.current = true;
+      setLoadingMore(true);
+      const cur = reset ? [] : followPosts || [];
+      const oldest = cur.reduce<string | null>((m, p) => (!m || p.created_at < m ? p.created_at : m), null);
+      // em lotes de 60 contas: com centenas de seguidos uma consulta só passava do tamanho de URL aceito
+      const chunks: string[][] = [];
+      for (let i = 0; i < followAuthors.length; i += 60) chunks.push(followAuthors.slice(i, i + 60));
+      const results = await Promise.all(
+        chunks.map((ids) => {
+          const list = ids.join(',');
+          let q = supabase.from('posts').select('*').or(`profile_id.in.(${list}),author_id.in.(${list})`);
+          if (oldest) q = q.lt('created_at', oldest);
+          return q.order('created_at', { ascending: false }).limit(POSTS_PAGE);
+        })
+      );
+      followLoadingRef.current = false;
+      setLoadingMore(false);
+      if (results.some((r) => r.error)) {
+        if (reset) setFollowPosts([]);
+        setFollowHasMore(false);
+        setFollowError(true);
+        return;
+      }
+      setFollowError(false);
+      const merged = new Map<string, Post>();
+      for (const r of results) for (const p of (r.data as Post[] | null) || []) merged.set(p.id, p);
+      const all = [...merged.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+      // o que passar da página volta na próxima (ela continua do mais antigo mostrado)
+      const page = all.slice(0, POSTS_PAGE);
+      const more = all.length > POSTS_PAGE || results.some((r) => ((r.data as Post[] | null) || []).length === POSTS_PAGE);
+      const map = { ...profilesMap };
+      await fillAuthors(page, map);
+      setProfilesMap(map);
+      setFollowPosts((prev) => {
+        const base = reset ? [] : prev || [];
+        const seen = new Set(base.map((p) => p.id));
+        return [...base, ...page.filter((p) => !seen.has(p.id) && resolvePostVisibility(p) === 'public')];
+      });
+      setFollowHasMore(more);
+    },
+    [followAuthors, followPosts, profilesMap, supabase, fillAuthors]
+  );
+  useEffect(() => {
+    if (activeTab !== 'following' || loading) return;
+    setFollowPosts(null);
+    setFollowHasMore(true);
+    void loadFollowPage(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, loading, followAuthors]);
+
   // Insight publicado fora do compositor (ex.: repost com comentário) recarrega o feed
   useEffect(() => {
     const onCreated = () => void loadExploreData();
@@ -328,8 +416,9 @@ function CommunityHomeFeed() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
-      loadExploreData();
+    } = supabase.auth.onAuthStateChange((event) => {
+      // o evento inicial e as renovações de token não mudam quem está logado (o feed já carregou acima)
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') loadExploreData();
     });
 
     return () => {
@@ -355,11 +444,15 @@ function CommunityHomeFeed() {
 
     try {
       if (alreadyFollowing) {
-        await supabase
+        const { error } = await supabase
           .from('follows')
           .delete()
           .eq('follower_id', loggedProfile.id)
           .eq('following_id', targetProfile.id);
+        if (error) {
+          notify('Não foi possível deixar de seguir agora. Tente de novo.', 'error');
+          return;
+        }
 
         setFollowingIds((prev) => {
           const next = new Set(prev);
@@ -367,10 +460,15 @@ function CommunityHomeFeed() {
           return next;
         });
       } else {
-        await supabase.from('follows').insert({
+        const { error } = await supabase.from('follows').insert({
           follower_id: loggedProfile.id,
           following_id: targetProfile.id,
         });
+        // já seguia (duplicado) conta como seguindo; qualquer outro erro não muda a tela
+        if (error && !/23505|duplicate/i.test(`${(error as { code?: string }).code || ''} ${error.message}`)) {
+          notify('Não foi possível seguir agora. Tente de novo.', 'error');
+          return;
+        }
 
         setFollowingIds((prev) => {
           const next = new Set(prev);
@@ -414,7 +512,8 @@ function CommunityHomeFeed() {
 
   const myBlocks = useMyBlocks(loggedProfile?.id ?? null);
   const filteredPosts = useMemo(() => {
-    return posts.filter((post) => {
+    const base = activeTab === 'following' ? followPosts || [] : posts;
+    return base.filter((post) => {
       const ownerId = post.profile_id || post.author_id;
       const author = profilesMap[ownerId];
       // contas silenciadas ou bloqueadas não aparecem no feed
@@ -441,7 +540,7 @@ function CommunityHomeFeed() {
         author?.display_name?.toLowerCase().includes(query)
       );
     });
-  }, [posts, profilesMap, activeTab, followingIds, loggedProfile, selectedTag, query, myBlocks]);
+  }, [posts, followPosts, profilesMap, activeTab, followingIds, loggedProfile, selectedTag, query, myBlocks]);
 
   // ---------------------------------------------------- notícias no Para você
   // Só temas que a pessoa segue; a aba Notícias mostra todos.
@@ -480,7 +579,57 @@ function CommunityHomeFeed() {
     for (let n = 0; n < extra && k < news.length; n++) out.push({ kind: 'news', item: news[k++] });
     return out;
   }, [filteredPosts, forYouNews.items, mixNews, showNewsOnboarding]);
-  const progressiveFeed = useProgressiveList(mixedFeed, 8, 8, `${activeTab}|${selectedTag}|${query}`);
+  // voltar de um post: o feed reabre no mesmo ponto (quantos itens estavam à vista e a rolagem)
+  const [savedFeed] = useState<{ y: number; n: number; key: string } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('insight-feed-pos');
+      if (!raw) return null;
+      const v = JSON.parse(raw) as { y: number; n: number; key: string; at: number };
+      return Date.now() - v.at < 10 * 60 * 1000 ? v : null;
+    } catch {
+      return null;
+    }
+  });
+  const feedKey = `${activeTab}|${selectedTag}|${query}`;
+  const progressiveFeed = useProgressiveList(mixedFeed, savedFeed && savedFeed.key === feedKey ? Math.max(8, savedFeed.n) : 8, 8, feedKey);
+  const feedPosRef = useRef({ n: 0, key: feedKey });
+  feedPosRef.current = { n: progressiveFeed.visible.length, key: feedKey };
+  useEffect(() => {
+    const save = () => {
+      try {
+        sessionStorage.setItem('insight-feed-pos', JSON.stringify({ y: window.scrollY, ...feedPosRef.current, at: Date.now() }));
+      } catch {}
+    };
+    // pagehide: navegação que recarrega a página; a limpeza do efeito: navegação dentro do app
+    window.addEventListener('pagehide', save);
+    return () => {
+      window.removeEventListener('pagehide', save);
+      save();
+    };
+  }, []);
+  const shownCount = progressiveFeed.visible.length;
+  const showAllFeed = progressiveFeed.showAll;
+  // reabre no ponto salvo; se a página ainda é curta, carrega mais posts até chegar lá (até 6 vezes)
+  const restoreTries = useRef(0);
+  const [restoringFeed, setRestoringFeed] = useState(true);
+  useEffect(() => {
+    if (!restoringFeed || loading || loadingMore || !savedFeed || savedFeed.key !== feedKey || !mixedFeed.length) return;
+    const t = window.setTimeout(() => {
+      const tall = document.documentElement.scrollHeight >= savedFeed.y + window.innerHeight;
+      if (tall || restoreTries.current >= 6 || (!postsHasMore && shownCount >= mixedFeed.length)) {
+        window.scrollTo(0, savedFeed.y);
+        setRestoringFeed(false);
+        try {
+          sessionStorage.removeItem('insight-feed-pos');
+        } catch {}
+        return;
+      }
+      restoreTries.current++;
+      if (shownCount < mixedFeed.length) showAllFeed();
+      else void loadMorePosts();
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [restoringFeed, loading, loadingMore, savedFeed, feedKey, mixedFeed.length, postsHasMore, shownCount, showAllFeed, loadMorePosts]);
 
   const { isOnline } = usePresence();
 
@@ -521,8 +670,8 @@ function CommunityHomeFeed() {
   // com filtro (tema, Seguindo, busca) sobram poucos posts: busca mais páginas sozinho (até 10)
   const autoFill = useRef<{ key: string; pages: number }>({ key: '', pages: 0 });
   useEffect(() => {
-    if (loading || loadingMore || !postsHasMore) return;
-    const filtered = Boolean(selectedTag || query || activeTab === 'following');
+    if (loading || loadingMore || !postsHasMore || activeTab === 'following') return;
+    const filtered = Boolean(selectedTag || query);
     if (!filtered || filteredPosts.length >= 8) return;
     const key = `${activeTab}|${selectedTag}|${query}`;
     if (autoFill.current.key !== key) autoFill.current = { key, pages: 0 };
@@ -798,6 +947,24 @@ function CommunityHomeFeed() {
         )}
       </header>
 
+      {/* Visitante sem conta: o que é o Insight e como entrar */}
+      {!loading && !loggedProfile && (
+        <section className="mx-4 sm:mx-6 mt-4 p-5 rounded-2xl border border-border bg-surface" aria-label="Boas-vindas">
+          <p className="text-base font-black text-primary">Bem-vindo ao Insight*</p>
+          <p className="mt-1 text-sm text-secondary leading-relaxed">
+            Uma comunidade de quem escreve: publique ideias e textos, acompanhe obras capítulo a capítulo e organize sua escrita no Sonnet.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link href="/login?modo=criar" className="px-4 py-2 rounded-full bg-accent text-white text-sm font-bold hover:bg-accent-hover">
+              Criar conta
+            </Link>
+            <Link href="/login" className="px-4 py-2 rounded-full border border-border text-sm font-bold text-primary hover:border-accent/60">
+              Entrar
+            </Link>
+          </div>
+        </section>
+      )}
+
       {/* Novos posts chegaram: pílula flutuante logo abaixo do cabeçalho */}
       {freshPosts.length > 0 && (activeTab === 'for_you' || activeTab === 'following') && (
         <div className="sticky top-14 z-20 h-0 pointer-events-none">
@@ -928,7 +1095,9 @@ function CommunityHomeFeed() {
                           <CosmeticName profile={prof}>{prof.display_name || prof.full_name}</CosmeticName>
                         </span>
 
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#00ccff] shrink-0" />
+                        {(prof.role === 'admin' || prof.role === 'moderator' || prof.id === FOUNDER_PROFILE_ID) && (
+                          <ShieldCheck className="w-3.5 h-3.5 text-[#00ccff] shrink-0" aria-label="Equipe do Insight" />
+                        )}
 
                         <CosmeticTag profile={prof} className="shrink-0" />
 
@@ -1078,7 +1247,9 @@ function CommunityHomeFeed() {
                             <p className="text-xs font-bold text-primary group-hover:text-accent transition-colors truncate">
                               <CosmeticName profile={prof}>{prof.display_name || prof.full_name}</CosmeticName>
                             </p>
-                            <ShieldCheck className="w-3 h-3 text-[#00ccff] shrink-0" />
+                            {(prof.role === 'admin' || prof.role === 'moderator' || prof.id === FOUNDER_PROFILE_ID) && (
+                              <ShieldCheck className="w-3 h-3 text-[#00ccff] shrink-0" aria-label="Equipe do Insight" />
+                            )}
                           </div>
                           <p className="text-[11px] text-muted truncate">@{prof.username}</p>
                           <CosmeticTag profile={prof} className="mt-0.5 max-w-full" />
@@ -1128,7 +1299,26 @@ function CommunityHomeFeed() {
             </section>
           )}
 
-          {filteredPosts.length === 0 && !mixNews ? (
+          {activeTab === 'following' && followPosts === null ? (
+            <div className="py-16 grid place-items-center">
+              <AsteriskLoader size="sm" label="Carregando quem você segue..." />
+            </div>
+          ) : activeTab === 'following' && followError ? (
+            <div className="py-16 px-6 text-center space-y-3">
+              <p className="text-sm font-bold text-primary">Não foi possível carregar quem você segue</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setFollowPosts(null);
+                  setFollowHasMore(true);
+                  void loadFollowPage(true);
+                }}
+                className="px-4 py-2 rounded-full border border-border text-sm font-bold text-primary hover:border-accent/60"
+              >
+                Tentar de novo
+              </button>
+            </div>
+          ) : filteredPosts.length === 0 && !mixNews ? (
             <div className="py-16 px-6 text-center space-y-2">
               <p className="text-sm font-bold text-primary">
                 {activeTab === 'following'
@@ -1137,7 +1327,7 @@ function CommunityHomeFeed() {
               </p>
               <p className="text-xs text-muted max-w-sm mx-auto">
                 {activeTab === 'following'
-                  ? 'Siga outros membros da comunidade no carrossel acima para personalizar este feed.'
+                  ? 'Siga outros membros na aba Membros para ver os Insights deles aqui.'
                   : 'Tente buscar outro termo ou limpar o filtro de hashtag.'}
               </p>
             </div>
@@ -1189,7 +1379,10 @@ function CommunityHomeFeed() {
               })}
               {progressiveFeed.hasMore && <div ref={progressiveFeed.sentinelRef} className="h-24" aria-hidden />}
               {/* acabou o que está carregado: busca a próxima página no servidor */}
-              {!progressiveFeed.hasMore && postsHasMore && <LoadMoreSentinel onVisible={() => void loadMorePosts()} loading={loadingMore} />}
+              {!progressiveFeed.hasMore &&
+                (activeTab === 'following'
+                  ? followHasMore && followPosts !== null && <LoadMoreSentinel onVisible={() => void loadFollowPage(false)} loading={loadingMore} />
+                  : postsHasMore && <LoadMoreSentinel onVisible={() => void loadMorePosts()} loading={loadingMore} />)}
               {!progressiveFeed.hasMore && !postsHasMore && posts.length > POSTS_PAGE && (
                 <p className="py-10 text-center text-xs text-muted">Você chegou ao começo do Insight.</p>
               )}

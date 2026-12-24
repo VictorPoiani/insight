@@ -7,7 +7,8 @@
  * só chegam aos leitores com "Atualizar".
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, CalendarClock, Check, Loader2, RefreshCw, Send, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowUpRight, CalendarClock, Check, ImagePlus, Loader2, RefreshCw, Send, Trash2, Undo2, X } from 'lucide-react';
+import { uploadMediaToInsight } from '@/lib/mediaCompressor';
 import { createClient } from '@/lib/supabase/client';
 import { ask, notify } from '@/lib/ui/feedback';
 import type { BookData, NotebookItem } from '@/lib/notebook/types';
@@ -19,6 +20,7 @@ import {
   WORK_COLUMNS,
   WORK_KINDS,
   WORK_STATUS,
+  WORK_VISIBILITY,
   guessKind,
   kindDef,
   partState,
@@ -27,16 +29,22 @@ import {
   type WorkKind,
   type WorkPart,
   type WorkStatus,
+  type WorkVisibility,
 } from '@/lib/notebook/works';
 import { NbPortal } from '../history/VersionHistory';
 import { itemIcon } from '../FileExplorer';
 
 export const PUBLISH_WORK_EVENT = 'insight-notebook-publish-work';
 /** abre o "Publicar obra" de um livro/projeto (opcionalmente com uma parte em destaque) */
-export const openWorkPublisher = (sourceId: string, focus?: string) =>
+export const openWorkPublisher = (sourceId: string, focus?: string) => {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    notify('Sem conexão: publicar a obra precisa de internet. Seus capítulos estão salvos neste aparelho.');
+    return;
+  }
   window.dispatchEvent(new CustomEvent(PUBLISH_WORK_EVENT, { detail: { sourceId, focus } }));
+};
 
-type Meta = { title: string; kind: WorkKind; synopsis: string; genre: string; status: WorkStatus; cover_url: string | null; cover_color: string | null; to_feed: boolean; is_public: boolean };
+type Meta = { title: string; kind: WorkKind; synopsis: string; genre: string; status: WorkStatus; cover_url: string | null; cover_color: string | null; to_feed: boolean; is_public: boolean; visibility: WorkVisibility };
 
 /** textos que podem virar parte, na ordem em que estão no Notebook */
 export function workCandidates(api: NotebookApi, source: NotebookItem): NotebookItem[] {
@@ -82,6 +90,7 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
   const [sel, setSel] = useState<Set<string>>(() => new Set(focus ? [focus] : []));
   const [busy, setBusy] = useState<string | null>(null);
   const [scheduling, setScheduling] = useState<string[] | null>(null);
+  const [coverBusy, setCoverBusy] = useState(false);
 
   // obra já publicada (se houver) + dados iniciais vindos do livro/projeto
   useEffect(() => {
@@ -101,7 +110,7 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
       setParts(ps);
       setMeta(
         w
-          ? { title: w.title, kind: w.kind, synopsis: w.synopsis, genre: w.genre, status: w.status, cover_url: w.cover_url, cover_color: w.cover_color, to_feed: w.to_feed, is_public: w.is_public }
+          ? { title: w.title, kind: w.kind, synopsis: w.synopsis, genre: w.genre, status: w.status, cover_url: w.cover_url, cover_color: w.cover_color, to_feed: w.to_feed, is_public: w.is_public, visibility: w.visibility || 'public' }
           : {
               title: full.title || 'Sem título',
               kind: guessKind(full, proj?.type || null, candidates),
@@ -110,8 +119,9 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
               status: book?.bookStatus === 'concluido' ? 'completo' : 'andamento',
               cover_url: book?.coverUrl && /^https:\/\//.test(book.coverUrl) ? book.coverUrl : null,
               cover_color: /^#[0-9a-f]{6}$/i.test(full.color || '') ? full.color : null,
-              to_feed: true,
+              to_feed: !!(book?.coverUrl && /^https:\/\//.test(book.coverUrl)),
               is_public: true,
+              visibility: 'public',
             }
       );
     })();
@@ -128,6 +138,20 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
   }, [onClose, scheduling]);
 
   const byItem = useMemo(() => new Map(parts.map((p) => [p.item_id || '', p])), [parts]);
+  // capa enviada aqui (o feed só mostra obras com capa)
+  const uploadCover = async (file: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return notify('Escolha uma imagem para a capa.');
+    setCoverBusy(true);
+    try {
+      const res = await uploadMediaToInsight(file, { budgetBytes: 8 * 1024 * 1024, asImage: file.type !== 'image/gif' });
+      set({ cover_url: res.publicUrl });
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Não foi possível enviar a capa.');
+    } finally {
+      setCoverBusy(false);
+    }
+  };
   const set = (patch: Partial<Meta>) => {
     setMeta((m) => (m ? { ...m, ...patch } : m));
     setDirty(true);
@@ -201,6 +225,7 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
     );
 
   const k = kindDef(meta.kind);
+  const feedOk = !!meta.cover_url && meta.visibility === 'public';
   const selected = candidates.filter((c) => sel.has(c.id));
   const counts = { live: 0, scheduled: 0, changed: 0 };
   for (const c of candidates) {
@@ -240,6 +265,11 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
                     <span className="nb-wp-cover-title">{meta.title}</span>
                   </>
                 )}
+                <label className="nb-wp-cover-up">
+                  {coverBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+                  {meta.cover_url ? 'Trocar capa' : 'Enviar capa'}
+                  <input type="file" accept="image/*" className="sr-only" disabled={coverBusy} onChange={(e) => void uploadCover(e.target.files?.[0] || null)} />
+                </label>
               </div>
               <div className="nb-wp-fields">
                 <label className="nb-wp-field">
@@ -276,11 +306,28 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
                   <span>Sinopse</span>
                   <textarea value={meta.synopsis} onChange={(e) => set({ synopsis: e.target.value.slice(0, 4000) })} rows={3} placeholder="O que o leitor encontra aqui, em poucas linhas." />
                 </label>
-                <label className="nb-wp-check">
-                  <input type="checkbox" checked={meta.to_feed} onChange={(e) => set({ to_feed: e.target.checked })} />
+                <div className="nb-wp-field">
+                  <span>Quem pode ler</span>
+                  <div className="nb-wp-seg" role="radiogroup" aria-label="Quem pode ler">
+                    {WORK_VISIBILITY.map((v) => (
+                      <button key={v.id} type="button" role="radio" aria-checked={meta.visibility === v.id} data-on={meta.visibility === v.id} onClick={() => set({ visibility: v.id, ...(v.id !== 'public' ? { to_feed: false } : {}) })}>
+                        {v.label}
+                      </button>
+                    ))}
+                  </div>
+                  <small className="nb-wp-vhint">{WORK_VISIBILITY.find((v) => v.id === meta.visibility)?.hint} Só quem está logado no Insight lê.</small>
+                </div>
+                <label className="nb-wp-check" data-disabled={!feedOk || undefined}>
+                  <input type="checkbox" checked={meta.to_feed && feedOk} disabled={!feedOk} onChange={(e) => set({ to_feed: e.target.checked })} />
                   <span>
-                    Postar no feed a cada {k.part} novo
-                    <small>Sem isso, a obra aparece só na sua vitrine e para quem a segue.</small>
+                    Mostrar cada {k.part} novo no feed
+                    <small>
+                      {!meta.cover_url
+                        ? 'Envie uma capa para mostrar no feed: o cartão usa a capa, o título e uma prévia do texto.'
+                        : meta.visibility !== 'public'
+                          ? 'Só obras públicas vão para o feed.'
+                          : 'Um cartão com a capa e uma prévia; quem clicar em Ler vai para a leitura.'}
+                    </small>
                   </span>
                 </label>
                 {work && (

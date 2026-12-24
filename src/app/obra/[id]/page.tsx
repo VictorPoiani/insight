@@ -4,8 +4,8 @@
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { loadWork } from '@/lib/notebook/workRead';
+import { notFound, redirect } from 'next/navigation';
+import { hasReader, loadWork, loginFor } from '@/lib/notebook/workRead';
 import { kindDef, partHref, readingMinutes, statusLabel } from '@/lib/notebook/works';
 import { WorkCover } from '@/components/works/WorkCover';
 import { FollowButton } from '@/components/works/FollowButton';
@@ -15,8 +15,10 @@ import '@/components/works/works.css';
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  if (!(await hasReader())) return { title: 'Entre para ler · Insight', robots: { index: false } };
   const d = await loadWork((await params).id);
-  if (!d) return { title: 'Obra · Insight' };
+  // obra que não existe: 404 já nos metadados (antes do streaming, que fixava o 200)
+  if (!d) notFound();
   const by = d.author?.display_name || d.author?.username || '';
   const description = (d.work.synopsis || `${kindDef(d.work.kind).label}${by ? ` de ${by}` : ''} no Insight.`).slice(0, 300);
   return {
@@ -28,6 +30,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function WorkPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!(await hasReader())) redirect(loginFor(`/obra/${id}`));
   const d = await loadWork(id);
   if (!d) notFound();
   const { work, parts, author } = d;

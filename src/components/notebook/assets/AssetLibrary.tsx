@@ -9,6 +9,7 @@
  * (rotina diária), e pode ser restaurado até lá.
  */
 import { ask as confirmDialog, notify } from '@/lib/ui/feedback';
+import { useEscape } from '@/lib/ui/useEscape';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, ExternalLink, FileAudio, FileText, FileVideo, ImageIcon, Loader2, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
@@ -69,6 +70,7 @@ export function AssetLibrary({
   onPick?: (a: Asset) => void;
   onClose: () => void;
 }) {
+  useEscape(onClose);
   const supabase = useMemo(() => createClient(), []);
   const [assets, setAssets] = useState<Asset[] | null>(null);
   const [canvasUse, setCanvasUse] = useState<Map<string, Set<string>>>(new Map());

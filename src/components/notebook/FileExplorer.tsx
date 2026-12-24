@@ -203,7 +203,9 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
           onDragOver={(e) => onDragOver(e, item)}
           onDragLeave={() => setDrop((d) => (d?.id === item.id ? null : d))}
           onDrop={(e) => onDrop(e, item)}
-          onClick={() => {
+          onClick={(e) => {
+            // o segundo clique de um duplo clique não abre de novo nem fecha a pasta
+            if (e.detail > 1) return;
             if (isFolder && item.template === 'folder' && item.parent_id) setOpen((o) => ({ ...o, [item.id]: !isOpen }));
             else {
               onOpen(item.id);
@@ -258,7 +260,7 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
           {item.pinned && <Pin className="w-3 h-3 shrink-0 text-[var(--nb-ink-3)]" />}
           {item.is_template && <LayoutTemplate className="w-3 h-3 shrink-0 text-[var(--nb-hl)]" />}
           {words ? (
-            <span className="text-[10px] font-mono text-[var(--nb-ink-3)] opacity-0 group-hover:opacity-100 shrink-0">
+            <span title={`${words.toLocaleString('pt-BR')} palavras`} className="text-[10px] font-mono text-[var(--nb-ink-3)] opacity-0 group-hover:opacity-100 shrink-0">
               {words > 999 ? `${(words / 1000).toFixed(1)}k` : words}
             </span>
           ) : null}
@@ -290,7 +292,7 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
       <div className="flex items-center justify-between px-3 pt-3 pb-2">
         <span className="nb-pane-title">Arquivos</span>
         <div className="flex items-center gap-0.5">
-          <IconBtn title="Nova nota (Ctrl+N)" onClick={() => onNew({ parentId: null })}>
+          <IconBtn title="Nova nota (Alt+N)" onClick={() => onNew({ parentId: null })}>
             <FilePlus2 className="w-4 h-4" />
           </IconBtn>
           <IconBtn title="Novo projeto" onClick={() => onNew({ parentId: null, template: 'folder' })}>
@@ -380,8 +382,21 @@ export function FileExplorer({ api, activeId, onOpen, onNew, onPickTemplate, onR
                 <div className="mx-2 my-2 border-t border-[var(--nb-line)]" />
               </div>
             )}
+            {live.length > 0 && api.offlineEmpty && (
+              <p className="mx-2 mb-2 px-2.5 py-2 rounded-lg bg-[var(--nb-pane)] border border-[var(--nb-line)] text-[11px] leading-snug text-[var(--nb-ink-3)]">
+                <b className="text-[var(--nb-ink-2)]">Sem conexão.</b> Aqui só aparece o que foi criado neste aparelho; as outras notas voltam quando a internet voltar.
+              </p>
+            )}
             {(children.get(null) || []).map((i) => renderRow(i, 0))}
-            {!live.length && !api.loading && (
+            {!live.length && !api.loading && api.offlineEmpty && (
+              <div className="px-4 py-8 text-center space-y-2">
+                <p className="text-xs font-semibold text-[var(--nb-ink-2)]">Sem conexão</p>
+                <p className="text-xs text-[var(--nb-ink-3)]">
+                  Suas notas não sumiram: elas estão na nuvem, mas este aparelho ainda não guardou uma cópia. Conecte-se uma vez e o Sonnet passa a abrir sem internet.
+                </p>
+              </div>
+            )}
+            {!live.length && !api.loading && !api.offlineEmpty && (
               <div className="px-4 py-8 text-center space-y-3">
                 <p className="text-xs text-[var(--nb-ink-3)]">Seu notebook está vazio.</p>
                 <button

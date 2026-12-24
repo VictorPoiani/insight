@@ -51,7 +51,9 @@ export async function POST(req: NextRequest) {
       cover_color: typeof m.cover_color === 'string' && /^#[0-9a-f]{6}$/i.test(m.cover_color) ? m.cover_color : null,
       genre: String(m.genre || '').slice(0, 60),
       status: WORK_STATUS.some((s) => s.id === m.status) ? m.status : 'andamento',
-      to_feed: m.to_feed !== false,
+      visibility: m.visibility === 'followers' || m.visibility === 'link' ? m.visibility : 'public',
+      // feed só para obra pública com capa (o banco confere de novo)
+      to_feed: m.to_feed !== false && !!cover && (m.visibility == null || m.visibility === 'public'),
       is_public: m.is_public !== false,
       site_origin: publicSiteUrl(),
     };

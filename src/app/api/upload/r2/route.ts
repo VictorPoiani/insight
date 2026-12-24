@@ -198,6 +198,12 @@ export async function POST(req: NextRequest) {
     });
     if (regError) {
       const quota = regError.message.includes('post_media_quota_exceeded');
+      if (regError.message.includes('media_daily_quota')) {
+        return NextResponse.json({ error: 'Você chegou ao limite de envios de hoje (200 arquivos ou 1 GB em 24 horas). Tente mais tarde.' }, { status: 429 });
+      }
+      if (regError.message.includes('media_total_quota')) {
+        return NextResponse.json({ error: 'Sua conta chegou ao limite de 3 GB de mídia. Apague anexos que não usa mais para liberar espaço.' }, { status: 413 });
+      }
       return NextResponse.json(
         { error: quota ? quotaMessage(limit) : 'Não foi possível registrar o upload.' },
         { status: quota ? 413 : 500 }

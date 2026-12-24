@@ -59,10 +59,23 @@ export async function POST(req: NextRequest) {
   if (body.mode !== 'prepare') return NextResponse.json(out);
 
   const row = { profile_id: item.profile_id, item_id: item.id, title: out.title.slice(0, 300) || 'Sem título', template: item.template, html: out.html, entries: out.entries };
-  const { data: existing } = await supabase.from('notebook_publications').select('id').eq('item_id', item.id).maybeSingle();
+  const fail = (msg?: string) =>
+    NextResponse.json({ error: msg?.includes('secret') ? 'A checagem final encontrou um segredo do autor. Nada foi publicado.' : 'Não foi possível preparar a publicação.' }, { status: 422 });
+  const { data: existing } = await supabase.from('notebook_publications').select('id, is_public').eq('item_id', item.id).maybeSingle();
+
+  // já está no ar: o preparo vai para o rascunho (só do autor) e só substitui a versão
+  // pública no /confirm, depois que o post sai. Cancelar não muda nada em /n/[id].
+  if (existing?.is_public) {
+    const { error } = await supabase
+      .from('notebook_publication_drafts')
+      .upsert({ publication_id: existing.id, profile_id: row.profile_id, title: row.title, template: row.template, html: row.html, entries: row.entries });
+    if (error) return fail(error.message);
+    return NextResponse.json({ ...out, publicationId: existing.id });
+  }
+
   const res = existing
     ? await supabase.from('notebook_publications').update(row).eq('id', existing.id).select('id').single()
     : await supabase.from('notebook_publications').insert(row).select('id').single();
-  if (res.error || !res.data) return NextResponse.json({ error: res.error?.message?.includes('secret') ? 'A checagem final encontrou um segredo do autor. Nada foi publicado.' : 'Não foi possível preparar a publicação.' }, { status: 422 });
+  if (res.error || !res.data) return fail(res.error?.message);
   return NextResponse.json({ ...out, publicationId: res.data.id });
 }

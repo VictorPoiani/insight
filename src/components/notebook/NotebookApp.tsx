@@ -947,6 +947,23 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     [api, entriesApi.entries, codex.cats]
   );
 
+  // tira do ar a nota pública (/n) e esconde o post do feed; a nota continua no Sonnet
+  const unpublish = useCallback(
+    async (item: NotebookItem) => {
+      if (!window.confirm('Despublicar? A versão pública sai do ar e o post some do feed (comentários são mantidos). A nota continua aqui.')) return;
+      try {
+        const r = await fetch('/api/notebook/publish/unpublish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemId: item.id, postId: item.published_post_id }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) return void notify(d?.error || 'Não foi possível despublicar.');
+        api.update(item.id, { published_post_id: null });
+        notify('Despublicado.');
+      } catch {
+        notify('Sem conexão: tente de novo.');
+      }
+    },
+    [api]
+  );
+
   const path = useMemo(() => {
     const out: NotebookItem[] = [];
     let cur = active?.parent_id ? api.items[active.parent_id] : null;
@@ -1863,9 +1880,14 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                     {/* título */}
                     {active.template !== 'codex' && active.template !== 'article' && <TitleInput key={`t-${active.id}`} item={active} focusNew={focusNewTitle} onRename={(t, from) => void rename(active.id, t, from)} onDraft={(t) => api.update(active.id, { title: t })} />}
                     {active.published_post_id && (
-                      <a href={`/post/${active.published_post_id}`} target="_blank" className="inline-flex items-center gap-1 mb-4 text-[11px] font-semibold text-purple-400 hover:underline">
-                        <Sparkles className="w-3 h-3" /> publicado no Insight
-                      </a>
+                      <div className="flex items-center gap-3 mb-4">
+                        <a href={`/post/${active.published_post_id}`} target="_blank" className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-400 hover:underline">
+                          <Sparkles className="w-3 h-3" /> publicado no Insight
+                        </a>
+                        <button type="button" onClick={() => void unpublish(active)} className="text-[11px] font-semibold text-[var(--muted)] hover:text-red-400 hover:underline">
+                          Despublicar
+                        </button>
+                      </div>
                     )}
 
                     <NoteBody

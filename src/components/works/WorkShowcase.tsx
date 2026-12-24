@@ -24,6 +24,7 @@ interface ShelfWork {
   cover_url: string | null;
   cover_color: string | null;
   is_public: boolean;
+  visibility?: string;
   updated_at: string;
 }
 interface Showcase {
@@ -65,7 +66,7 @@ export function WorkShowcase({ profileId, isOwner, onChanged }: { profileId: str
     const supabase = createClient();
     const [{ data: s }, { data: w }] = await Promise.all([
       supabase.from('notebook_showcases').select('title, work_ids').eq('profile_id', profileId).maybeSingle(),
-      supabase.from('notebook_works').select('id, title, kind, status, cover_url, cover_color, is_public, updated_at').eq('profile_id', profileId).order('updated_at', { ascending: false }).limit(100),
+      supabase.from('notebook_works').select('id, title, kind, status, cover_url, cover_color, is_public, visibility, updated_at').eq('profile_id', profileId).order('updated_at', { ascending: false }).limit(100),
     ]);
     setShow((s as Showcase) || null);
     setWorks((w || []) as ShelfWork[]);
@@ -77,7 +78,7 @@ export function WorkShowcase({ profileId, isOwner, onChanged }: { profileId: str
   if (!works) return <p className="px-6 py-16 text-center text-xs text-muted">Carregando obras…</p>;
 
   const byId = new Map(works.map((w) => [w.id, w]));
-  const shown = (show?.work_ids || []).map((id) => byId.get(id)).filter((w): w is ShelfWork => !!w && w.is_public);
+  const shown = (show?.work_ids || []).map((id) => byId.get(id)).filter((w): w is ShelfWork => !!w && w.is_public && (isOwner || w.visibility !== 'link'));
 
   const save = async () => {
     if (!edit) return;

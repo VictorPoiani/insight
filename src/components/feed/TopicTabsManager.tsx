@@ -70,8 +70,13 @@ export interface FeedTabItem {
   bannerR2Key?: string | null;
   descriptionBlocks?: PostBlock[] | null;
   workspaceData?: TopicWorkspaceData | null;
+  /** tópico de planejamento: editado no Sonnet (esta é a nota) */
+  notebookItemId?: string | null;
   inDevelopment?: boolean;
 }
+
+/** tópicos de planejamento: o conteúdo é editado numa nota do Sonnet e aparece aqui */
+const SONNET_TOPIC_TEMPLATES = new Set<TopicTemplateType>(['goals', 'habits', 'tasks', 'roadmap', 'mindmap', 'diet']);
 
 /** Abas padrão de todo perfil: Principal · Mídia · Reposts (a "Coleção" volta quando estiver pronta). */
 export const DEFAULT_TABS: FeedTabItem[] = [
@@ -344,6 +349,24 @@ export function TopicTabsManager({
   const [bannerR2Key, setBannerR2Key] = useState<string | null>(null);
   const [uploadingBanner, setUploadingBanner] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [visBusy, setVisBusy] = useState(false);
+
+  /** privado ↔ público (o tópico de planejamento é preenchido no Sonnet e mostrado aqui) */
+  async function setTopicVisibility(topicId: string, next: PostVisibility) {
+    const row = customTopics.find((ct) => ct.id === topicId);
+    if (!row) return;
+    const blocks = (row.description_blocks || []).map((b, i) => {
+      if (i !== 0) return b;
+      const meta = (b as any)?._topicMeta;
+      return { ...b, postVisibility: next, ...(meta ? { _topicMeta: { ...meta, visibility: next } } : {}) } as PostBlock;
+    });
+    setVisBusy(true);
+    const { error } = await supabase.from('custom_topics').update({ visibility: next, description_blocks: blocks }).eq('id', topicId);
+    setVisBusy(false);
+    if (error) return notify('Não foi possível mudar quem vê o tópico.');
+    setCustomTopics((prev) => prev.map((ct) => (ct.id === topicId ? { ...ct, visibility: next, description_blocks: blocks } : ct)));
+    notify(next === 'public' ? 'Tópico público: aparece no seu perfil para todos.' : 'Tópico privado: só você vê.', 'success');
+  }
 
   const bannerInputRef = useRef<HTMLInputElement>(null);
 
@@ -430,6 +453,7 @@ export function TopicTabsManager({
         bannerR2Key: ct.banner_r2_key,
         descriptionBlocks: ct.description_blocks,
         workspaceData: meta.workspaceData,
+        notebookItemId: ct.notebook_item_id || null,
       };
     }),
   ];
@@ -599,9 +623,35 @@ export function TopicTabsManager({
     ];
 
     const staff = viewer?.role === 'admin' || viewer?.role === 'moderator';
+    const ownerId = staff ? resolvedProfileId : viewer?.id ?? resolvedProfileId;
+
+    // planejamento (dieta, hábitos, metas…): o conteúdo nasce numa nota do Sonnet do dono,
+    // que é onde se edita; o tópico mostra a nota (privado ou público, como escolhido)
+    let notebookItemId: string | null = null;
+    if (SONNET_TOPIC_TEMPLATES.has(selectedTemplate.type) && viewer?.id === ownerId) {
+      const { data: note, error: noteErr } = await supabase
+        .from('notebook_items')
+        .insert({
+          profile_id: ownerId,
+          kind: 'note',
+          template: selectedTemplate.type,
+          title: cleanName.slice(0, 200),
+          data: workspaceData,
+          color: /^#[0-9a-f]{6}$/i.test(color) ? color : null,
+        })
+        .select('id')
+        .single();
+      if (noteErr || !note) {
+        setSaving(false);
+        notify(`Não foi possível criar a nota no ${NOTEBOOK_NAME}. Tente de novo.`);
+        return;
+      }
+      notebookItemId = (note as { id: string }).id;
+    }
+
     const fullPayload = {
       // sempre o dono logado; só a equipe cria tópicos no perfil de outra pessoa
-      profile_id: staff ? resolvedProfileId : viewer?.id ?? resolvedProfileId,
+      profile_id: ownerId,
       name: cleanName,
       tag: cleanTag,
       color,
@@ -612,6 +662,7 @@ export function TopicTabsManager({
       banner_r2_key: bannerR2Key,
       description_blocks: descBlocks,
       workspace_data: workspaceData,
+      ...(notebookItemId ? { notebook_item_id: notebookItemId } : {}),
     };
 
     // Mesmo nome interno já usado por você: tenta "-2", "-3"...
@@ -647,6 +698,8 @@ export function TopicTabsManager({
     setSaving(false);
 
     if (error || !data) {
+      // a nota criada para este tópico não fica sobrando no Sonnet
+      if (notebookItemId) void supabase.from('notebook_items').delete().eq('id', notebookItemId);
       notify(
         error?.message?.includes('topic_limit_reached')
           ? limitMessage
@@ -674,6 +727,12 @@ export function TopicTabsManager({
     setBannerUrl(null);
     setBannerR2Key(null);
     setExpandCreate(false);
+
+    // vai direto para a nota no Sonnet, onde o plano é preenchido
+    if (notebookItemId) {
+      window.location.assign(`/notebook?n=${notebookItemId}`);
+      return;
+    }
 
     onSelectTab({
       id: created.id,
@@ -1790,13 +1849,22 @@ export function TopicTabsManager({
             currentTab.templateType &&
             currentTab.templateType !== 'blank_page' && (
               <NsfwGate active={Boolean(currentTopicRow?.is_nsfw) && viewer?.id !== currentTopicRow?.profile_id}>
+              {currentTab.notebookItemId && isAdmin && (
+                <SonnetTopicBar
+                  noteId={currentTab.notebookItemId}
+                  visibility={currentTab.visibility === 'private' ? 'private' : 'public'}
+                  busy={visBusy}
+                  onVisibility={(v) => void setTopicVisibility(currentTab.id, v)}
+                />
+              )}
               <TopicWorkspaceView
+                key={currentTab.notebookItemId ? `${currentTab.id}-ro` : currentTab.id}
                 topicId={currentTab.id}
                 topicColor={currentTab.color}
                 templateType={currentTab.templateType}
                 initialData={currentTab.workspaceData || {}}
                 descriptionBlocks={currentTab.descriptionBlocks}
-                isAdmin={isAdmin}
+                isAdmin={isAdmin && !currentTab.notebookItemId}
                 onWorkspaceUpdated={(nextData) => {
                   setCustomTopics((prev) =>
                     prev.map((ct) =>
@@ -1816,3 +1884,35 @@ export function TopicTabsManager({
 }
 
 //teste
+
+/** Barra do dono num tópico de planejamento: editar no Sonnet e escolher quem vê. */
+function SonnetTopicBar({ noteId, visibility, busy, onVisibility }: { noteId: string; visibility: PostVisibility; busy: boolean; onVisibility: (v: PostVisibility) => void }) {
+  return (
+    <div className="mx-4 sm:mx-6 mt-3 mb-1 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5">
+      <span className="relative w-4 h-4 shrink-0 inline-block"><InsightAsterisk fill="gradient" className="w-full h-full" /></span>
+      <p className="text-[12.5px] text-muted flex-1 min-w-[180px]">
+        Este tópico é editado no {NOTEBOOK_NAME}. O que você muda lá aparece aqui.
+      </p>
+      <div className="inline-flex rounded-lg border border-border p-0.5" role="radiogroup" aria-label="Quem vê o tópico">
+        {(['private', 'public'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={visibility === v}
+            disabled={busy}
+            onClick={() => visibility !== v && onVisibility(v)}
+            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[12px] font-semibold transition-colors ${visibility === v ? 'bg-primary text-background' : 'text-muted hover:text-primary'}`}
+          >
+            {v === 'private' ? <Lock className="w-3 h-3" /> : <Globe className="w-3 h-3" />}
+            {v === 'private' ? 'Privado' : 'Público'}
+          </button>
+        ))}
+      </div>
+      <a href={`/notebook?n=${noteId}`} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-primary text-background text-[12.5px] font-bold hover:opacity-90">
+        Editar no {NOTEBOOK_NAME} <ArrowUpRight className="w-3.5 h-3.5" />
+      </a>
+    </div>
+  );
+}
+

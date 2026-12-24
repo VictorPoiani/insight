@@ -27,10 +27,25 @@ export interface PublicPart extends PublicPartMeta {
   updated_at: string;
 }
 
+/** Só quem está logado lê as obras: sem sessão, vai para o login e volta para cá. */
+export async function hasReader(): Promise<boolean> {
+  try {
+    const supabase = await createServerSupabase();
+    const { data } = await supabase.auth.getUser();
+    return !!data.user;
+  } catch {
+    return false;
+  }
+}
+export function loginFor(path: string) {
+  return `/login?next=${encodeURIComponent(path)}`;
+}
+
 export async function loadWork(id: string) {
   if (!UUID.test(id)) return null;
   const supabase = await createServerSupabase();
-  const { data: w } = await supabase.from('notebook_works').select(WORK_COLUMNS).eq('id', id).eq('is_public', true).maybeSingle();
+  // o RLS decide quem lê (obra pública, só seguidores ou por link; o dono vê sempre)
+  const { data: w } = await supabase.from('notebook_works').select(WORK_COLUMNS).eq('id', id).maybeSingle();
   if (!w) return null;
   const [{ data: parts }, { data: author }] = await Promise.all([
     supabase

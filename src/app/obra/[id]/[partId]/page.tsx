@@ -3,8 +3,8 @@
  * cuida de progresso, marcadores e comentários.
  */
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
-import { loadPart } from '@/lib/notebook/workRead';
+import { notFound, redirect } from 'next/navigation';
+import { hasReader, loadPart, loginFor } from '@/lib/notebook/workRead';
 import { htmlToText } from '@/lib/notebook/markdown';
 import { kindDef } from '@/lib/notebook/works';
 import { WorkReader } from '@/components/works/WorkReader';
@@ -16,6 +16,7 @@ type P = { params: Promise<{ id: string; partId: string }> };
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const { id, partId } = await params;
+  if (!(await hasReader())) return { title: 'Entre para ler · Insight', robots: { index: false } };
   const d = await loadPart(id, partId);
   if (!d) return { title: 'Obra · Insight' };
   const by = d.author?.display_name || d.author?.username || '';
@@ -34,6 +35,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 
 export default async function PartPage({ params }: P) {
   const { id, partId } = await params;
+  if (!(await hasReader())) redirect(loginFor(`/obra/${id}/${partId}`));
   const d = await loadPart(id, partId);
   if (!d) notFound();
   const index = d.parts.findIndex((p) => p.id === d.part.id);

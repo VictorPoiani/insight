@@ -2191,14 +2191,17 @@ function NoteBody({
 
   if (WORKSPACE_TEMPLATES.has(item.template)) {
     return (
-      <TopicWorkspaceView
-        topicId={item.id}
-        topicColor={item.color || getTemplate(item.template).color}
-        templateType={item.template as TopicTemplateType}
-        initialData={(item.data || {}) as TopicWorkspaceData}
-        isAdmin
-        persistOverride={persistWorkspace}
-      />
+      <>
+        <TopicLinkBar itemId={item.id} />
+        <TopicWorkspaceView
+          topicId={item.id}
+          topicColor={item.color || getTemplate(item.template).color}
+          templateType={item.template as TopicTemplateType}
+          initialData={(item.data || {}) as TopicWorkspaceData}
+          isAdmin
+          persistOverride={persistWorkspace}
+        />
+      </>
     );
   }
 
@@ -2689,3 +2692,37 @@ function SaveBadge({ state, pending }: { state: NotebookApi['saveState']; pendin
     </span>
   );
 }
+
+/** Nota de planejamento ligada a um tópico do perfil: mostra onde ela aparece e para quem. */
+function TopicLinkBar({ itemId }: { itemId: string }) {
+  const [t, setT] = useState<{ name: string; visibility: string | null; username: string | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    const supabase = createClient();
+    void (async () => {
+      const { data } = await supabase.from('custom_topics').select('name, visibility, profile_id').eq('notebook_item_id', itemId).maybeSingle();
+      if (!data || !live) return setT(null);
+      const row = data as { name: string; visibility: string | null; profile_id: string };
+      const { data: p } = await supabase.from('profiles').select('username').eq('id', row.profile_id).maybeSingle();
+      if (live) setT({ name: row.name, visibility: row.visibility, username: (p as { username: string | null } | null)?.username || null });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [itemId]);
+  if (!t) return null;
+  const pub = t.visibility !== 'private';
+  return (
+    <div className="nb-topic-link">
+      <span>
+        Aparece no tópico <strong>{t.name}</strong> do seu perfil · {pub ? 'público' : 'privado (só você vê)'}. O que você muda aqui vai para lá sozinho.
+      </span>
+      {t.username && (
+        <a href={`/u/${t.username}`} target="_blank" rel="noreferrer">
+          Ver no perfil ↗
+        </a>
+      )}
+    </div>
+  );
+}
+

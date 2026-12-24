@@ -3,6 +3,7 @@
 import { SpotifyTrack } from '@/components/feed/SpotifyTrack';
 import { askReport } from '@/lib/ui/feedback';
 import { useMyBlocks, setProfileBlock } from '@/lib/blocks';
+import { WorkPartCard } from '@/components/works/WorkPartCard';
 import { ask as confirmDialog } from '@/lib/ui/feedback';
 import { notify } from '@/lib/ui/feedback';
 import { NsfwGate } from '@/components/moderation/NsfwGate';
@@ -759,6 +760,14 @@ export function PostCard({
             const fontCls = getFontClass(b.fontStyle);
             const alignStyle = { textAlign: b.align || 'left' } as const;
             const cellStyle = gridCellStyle(b.gridSpan, b.gridStart, blockHeightFor(b));
+
+            if (b.type === 'work_part') {
+              return (
+                <div key={b.id || idx} style={cellStyle}>
+                  <WorkPartCard block={b} />
+                </div>
+              );
+            }
 
             if (b.type === 'divider') {
               return (

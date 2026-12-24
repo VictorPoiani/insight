@@ -30,10 +30,10 @@ export function NotebookNavItem({
   const { viewer } = useNitro();
   const [granted, setGranted] = useState(false);
   useEffect(() => {
-    if (!viewer) return;
     let alive = true;
+    // sem conta: sem cadeado quando o Sonnet já está aberto para todos (a tela convida a entrar)
     void createClient()
-      .rpc('notebook_has_access')
+      .rpc(viewer ? 'notebook_has_access' : 'notebook_is_open')
       .then(({ data }) => alive && setGranted(data === true));
     return () => {
       alive = false;

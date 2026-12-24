@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, CalendarClock, Check, ImagePlus, Loader2, RefreshCw, Send, Trash2, Undo2, X } from 'lucide-react';
 import { uploadMediaToInsight } from '@/lib/mediaCompressor';
 import { createClient } from '@/lib/supabase/client';
+import { fetchPostQuota, type PostQuota } from '@/lib/postQuota';
 import { ask, notify } from '@/lib/ui/feedback';
 import type { BookData, NotebookItem } from '@/lib/notebook/types';
 import type { NotebookApi } from '@/lib/notebook/useNotebook';
@@ -119,7 +120,8 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
               status: book?.bookStatus === 'concluido' ? 'completo' : 'andamento',
               cover_url: book?.coverUrl && /^https:\/\//.test(book.coverUrl) ? book.coverUrl : null,
               cover_color: /^#[0-9a-f]{6}$/i.test(full.color || '') ? full.color : null,
-              to_feed: !!(book?.coverUrl && /^https:\/\//.test(book.coverUrl)),
+              // capa não é obrigatória: sem ela o cartão usa a cor da obra
+              to_feed: true,
               is_public: true,
               visibility: 'public',
             }
@@ -131,11 +133,26 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source.id, supabase]);
 
+  // fechar com mudanças não salvas (título, sinopse, capa…) pede confirmação
+  const requestClose = useCallback(async () => {
+    if (dirty) {
+      const ok = await ask({ title: 'Sair sem salvar?', message: 'As mudanças na obra (título, sinopse, gênero, capa) ainda não foram salvas.', confirmLabel: 'Sair sem salvar', danger: true });
+      if (!ok) return;
+    }
+    onClose();
+  }, [dirty, onClose]);
+
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && !scheduling && onClose();
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !scheduling && void requestClose();
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [onClose, scheduling]);
+  }, [requestClose, scheduling]);
+
+  // limite de posts do feed (3/h e 10/dia): só o cartão conta, a leitura não
+  const [quota, setQuota] = useState<PostQuota | null>(null);
+  useEffect(() => {
+    void fetchPostQuota().then(setQuota);
+  }, [parts]);
 
   const byItem = useMemo(() => new Map(parts.map((p) => [p.item_id || '', p])), [parts]);
   // capa enviada aqui (o feed só mostra obras com capa)
@@ -187,6 +204,13 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
       const pos = new Map(candidates.map((c, i) => [c.id, i]));
       const j = await call({ action: 'parts', workId: id, ops: ops.map((o) => ({ ...o, position: pos.get(o.itemId) ?? 9999 })) });
       setParts(j.parts || []);
+      // o capítulo que saiu (ou foi agendado) fica como "Publicado" no Sonnet
+      const failed = new Set(((j.errors || []) as { itemId: string }[]).map((e) => e.itemId));
+      for (const o of ops) {
+        const it = api.items[o.itemId];
+        if (!it || failed.has(o.itemId) || (o.mode !== 'now' && o.mode !== 'schedule')) continue;
+        if (it.template === 'chapter' && (it.data as { status?: string })?.status !== 'publicado') api.update(it.id, { data: { ...(it.data || {}), status: 'publicado' } });
+      }
       if (j.errors?.length) {
         const first = j.errors[0];
         notify(`${api.items[first.itemId]?.title || 'Uma parte'}: ${first.error}`);
@@ -225,7 +249,8 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
     );
 
   const k = kindDef(meta.kind);
-  const feedOk = !!meta.cover_url && meta.visibility === 'public';
+  const feedOk = meta.visibility === 'public';
+  const ready = candidates.filter((c) => c.template === 'chapter' && (c.data as { status?: string })?.status === 'pronto' && partState(byItem.get(c.id), c) === 'draft');
   const selected = candidates.filter((c) => sel.has(c.id));
   const counts = { live: 0, scheduled: 0, changed: 0 };
   for (const c of candidates) {
@@ -238,7 +263,7 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
 
   return (
     <NbPortal>
-      <div className="nb-modal-back !pt-[4vh]" onClick={onClose}>
+      <div className="nb-modal-back !pt-[4vh]" onClick={() => void requestClose()}>
         <div className="nb-modal nb-wp" role="dialog" aria-label="Publicar obra" onClick={(e) => e.stopPropagation()}>
           <header className="nb-wp-head">
             <div className="min-w-0">
@@ -250,7 +275,7 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
                 Ver página <ArrowUpRight className="w-3.5 h-3.5" />
               </a>
             )}
-            <button type="button" onClick={onClose} aria-label="Fechar" className="nb-wp-x">
+            <button type="button" onClick={() => void requestClose()} aria-label="Fechar" className="nb-wp-x">
               <X className="w-4 h-4" />
             </button>
           </header>
@@ -322,11 +347,16 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
                   <span>
                     Mostrar cada {k.part} novo no feed
                     <small>
-                      {!meta.cover_url
-                        ? 'Envie uma capa para mostrar no feed: o cartão usa a capa, o título e uma prévia do texto.'
-                        : meta.visibility !== 'public'
-                          ? 'Só obras públicas vão para o feed.'
-                          : 'Um cartão com a capa e uma prévia; quem clicar em Ler vai para a leitura.'}
+                      {meta.visibility !== 'public'
+                        ? 'Só obras públicas vão para o feed.'
+                        : meta.cover_url
+                          ? 'Um cartão com a capa e uma prévia; quem clicar em Ler vai para a leitura.'
+                          : 'Um cartão com a cor da obra e uma prévia (com capa fica mais bonito); quem clicar em Ler vai para a leitura.'}
+                      {meta.to_feed && feedOk && quota && !quota.exempt && (
+                        <span className="block mt-1">
+                          Cada {k.part} vira um post: {quota.hourCount}/{quota.hourLimit} nesta hora · {quota.dayCount}/{quota.dayLimit} hoje. Passou do limite, o cartão sai assim que liberar.
+                        </span>
+                      )}
                     </small>
                   </span>
                 </label>
@@ -455,6 +485,10 @@ function WorkPublisher({ api, source, focus, onClose }: { api: NotebookApi; sour
                   {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />} Publicar agora
                 </button>
               </>
+            ) : ready.length > 0 ? (
+              <button type="button" className="nb-wp-btn" onClick={() => setSel(new Set(ready.map((c) => c.id)))}>
+                <Check className="w-3.5 h-3.5" /> Selecionar prontos ({ready.length})
+              </button>
             ) : (
               <span className="nb-wp-hint">Selecione {k.parts} para publicar ou agendar.</span>
             )}

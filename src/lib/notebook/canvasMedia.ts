@@ -76,7 +76,7 @@ export async function uploadCanvasFile(file: File, o: { itemId: string | null; p
   const hash = await sha256Hex(file);
   const name = (file.name || 'arquivo').slice(0, 300);
   if (hash) {
-    const { data } = await supabase.from('notebook_assets').select('id, url, size_bytes, content_type').eq('profile_id', o.profileId).eq('sha256', hash).limit(1);
+    const { data } = await supabase.from('notebook_assets').select('id, url, size_bytes, content_type').eq('profile_id', o.profileId).eq('sha256', hash).is('deleted_at', null).limit(1);
     const hit = data?.[0] as { id: string; url: string; size_bytes: number; content_type: string | null } | undefined;
     if (hit?.url) return { url: hit.url, assetId: hit.id, bytes: Number(hit.size_bytes) || file.size, mime: hit.content_type || file.type, width: null, height: null, converted: false, reused: true };
   }
@@ -107,7 +107,7 @@ export async function uploadCanvasImage(
 
   // mesmo arquivo já enviado: reaproveita
   if (hash) {
-    const { data } = await supabase.from('notebook_assets').select('id, url, size_bytes, content_type').eq('profile_id', o.profileId).eq('sha256', hash).limit(1);
+    const { data } = await supabase.from('notebook_assets').select('id, url, size_bytes, content_type').eq('profile_id', o.profileId).eq('sha256', hash).is('deleted_at', null).limit(1);
     const hit = data?.[0] as { id: string; url: string; size_bytes: number; content_type: string | null } | undefined;
     if (hit?.url) {
       return { url: hit.url, assetId: hit.id, bytes: Number(hit.size_bytes) || file.size, mime: hit.content_type || file.type, width: size?.width ?? null, height: size?.height ?? null, converted: false, reused: true };

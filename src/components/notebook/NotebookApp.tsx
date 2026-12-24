@@ -382,6 +382,13 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
   const [picker, setPicker] = useState<{ parentId: string | null } | null>(null);
   const [publishing, setPublishing] = useState<{ item: NotebookItem; blocks: PostBlock[]; publicationId?: string } | null>(null);
   const [proof, setProof] = useState<string | null>(null);
+  // a prova é montada no servidor: salva o que está no editor antes de abrir
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  const openProof = useCallback(async (id: string) => {
+    await apiRef.current.flushAll();
+    setProof(id);
+  }, []);
   const [immersive, setImmersive] = useState(false);
   const [sideHidden, setSideHidden] = useState(false);
   const [projectDialog, setProjectDialog] = useState(false);
@@ -875,7 +882,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
         setPalette({ mode: '', aside: false });
       } else if (k === 'r' && e.altKey && activeId && view === 'note') {
         e.preventDefault();
-        setProof(activeId);
+        void openProof(activeId);
       } else if (k === 'n' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         void newInContext();
@@ -945,6 +952,23 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
       setPublishing({ item: full, blocks, publicationId: pub.publicationId });
     },
     [api, entriesApi.entries, codex.cats]
+  );
+
+  // tira do ar a nota pública (/n) e esconde o post do feed; a nota continua no Sonnet
+  const unpublish = useCallback(
+    async (item: NotebookItem) => {
+      if (!window.confirm('Despublicar? A versão pública sai do ar e o post some do feed (comentários são mantidos). A nota continua aqui.')) return;
+      try {
+        const r = await fetch('/api/notebook/publish/unpublish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemId: item.id, postId: item.published_post_id }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) return void notify(d?.error || 'Não foi possível despublicar.');
+        api.update(item.id, { published_post_id: null });
+        notify('Despublicado.');
+      } catch {
+        notify('Sem conexão: tente de novo.');
+      }
+    },
+    [api]
   );
 
   const path = useMemo(() => {
@@ -1222,7 +1246,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
     { id: 'sheet', group: 'Criar', label: 'Nova planilha', icon: <Glyph name="sheet" />, keywords: 'tabela excel sheets calculo formula', run: () => void newInContext('sheet') },
     { id: 'canvas', group: 'Criar', label: 'Novo canvas', icon: <Glyph name="canvas" />, keywords: 'quadro obsidian cartoes', run: () => void newInContext('canvas') },
     { id: 'capture', group: 'Criar', label: 'Capturar ideia na Caixa de entrada', icon: ic(Inbox), shortcut: 'Ctrl+Alt+N', keywords: 'inbox rapida quick', run: () => window.dispatchEvent(new Event(QUICK_CAPTURE_EVENT)) },
-    ...(noteOpen && active!.kind === 'note' ? [{ id: 'proof', group: 'Nota atual', label: 'Prova final (como o leitor vai ver)', icon: ic(Eye), shortcut: 'Ctrl+Alt+R', keywords: 'leitura preview previa diagramacao', run: () => setProof(active!.id) }] : []),
+    ...(noteOpen && active!.kind === 'note' ? [{ id: 'proof', group: 'Nota atual', label: 'Prova final (como o leitor vai ver)', icon: ic(Eye), shortcut: 'Ctrl+Alt+R', keywords: 'leitura preview previa diagramacao', run: () => void openProof(active!.id) }] : []),
     { id: 'library', group: 'Sonnet', label: 'Biblioteca de mídias', icon: ic(Images), keywords: 'imagens arquivos r2 midia orfas assets', run: () => setLibOpen(true) },
     { id: 'keys', group: 'Sonnet', label: 'Atalhos de teclado', icon: ic(Keyboard), shortcut: '?', keywords: 'teclas ajuda atalho', run: () => setKeysOpen(true) },
     { id: 'trash-open', group: 'Sonnet', label: 'Abrir a lixeira', icon: ic(Trash2), keywords: 'apagados restaurar excluidos', run: () => setTrashOpen(true) },
@@ -1729,6 +1753,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                   chapters={chapters}
                   onOpen={open}
                   onPublish={(it) => void startPublish(it)}
+                  onPreview={(it) => void openProof(it.id)}
                   immersive={immersive}
                   onImmersive={setImmersive}
                   role={viewer.role}
@@ -1812,7 +1837,7 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                       {active.kind === 'note' && !['blocks', 'canvas', 'map', 'mindmap', 'calendar', 'timeline'].includes(active.template) && !getTemplate(active.template).workspace && (
                         <button
                           type="button"
-                          onClick={() => setProof(active.id)}
+                          onClick={() => void openProof(active.id)}
                           title="Prova final: como o leitor vai ver (Ctrl+Alt+R)"
                           className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[var(--nb-line)] text-[var(--nb-ink-2)] text-[11px] font-bold hover:text-[var(--nb-ink)]"
                         >
@@ -1863,9 +1888,14 @@ function NotebookWorkspace({ viewer }: { viewer: Viewer }) {
                     {/* título */}
                     {active.template !== 'codex' && active.template !== 'article' && <TitleInput key={`t-${active.id}`} item={active} focusNew={focusNewTitle} onRename={(t, from) => void rename(active.id, t, from)} onDraft={(t) => api.update(active.id, { title: t })} />}
                     {active.published_post_id && (
-                      <a href={`/post/${active.published_post_id}`} target="_blank" className="inline-flex items-center gap-1 mb-4 text-[11px] font-semibold text-purple-400 hover:underline">
-                        <Sparkles className="w-3 h-3" /> publicado no Insight
-                      </a>
+                      <div className="flex items-center gap-3 mb-4">
+                        <a href={`/post/${active.published_post_id}`} target="_blank" className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-400 hover:underline">
+                          <Sparkles className="w-3 h-3" /> publicado no Insight
+                        </a>
+                        <button type="button" onClick={() => void unpublish(active)} className="text-[11px] font-semibold text-[var(--muted)] hover:text-red-400 hover:underline">
+                          Despublicar
+                        </button>
+                      </div>
                     )}
 
                     <NoteBody

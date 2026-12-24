@@ -23,6 +23,7 @@ import {
 } from '@/types/database';
 import { Plus, X, Trash2, Hash, ImagePlus, Check, Lock, Globe, ChevronDown, Search, FileText, Table2, ArrowUpRight, Shapes, Target, Activity, CheckCircle2, Compass, Network, Apple, Calendar, ArrowLeft, Code2, Layers, Database, BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
 import { NOTEBOOK_NAME } from '@/lib/notebook/copy';
+import { buildInitialWorkspaceData } from '@/lib/topics/workspace';
 
 const DEFAULT_FOUNDER_PROFILE_ID = '96d271a9-9102-49b1-b593-9279c5dfe3f4';
 
@@ -148,120 +149,6 @@ export function renderTopicVectorIcon(
   return <IconComponent className={className} style={{ color }} />;
 }
 
-export function buildInitialWorkspaceData(template: TopicTemplateType): TopicWorkspaceData {
-  const uid = () => Math.random().toString(36).slice(2, 8);
-
-  switch (template) {
-    case 'goals':
-      return {
-        goals: [
-          {
-            id: `goal-${uid()}`,
-            title: 'Definir primeira meta do projeto',
-            targetValue: '100% concluído',
-            priority: 'high',
-            progress: 25,
-          },
-        ],
-      };
-
-    case 'habits':
-      return {
-        habitColumns: ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'],
-        habits: [
-          { id: `hab-${uid()}`, name: 'Hábito diário', checks: [true, false, false, false, false, false, false] },
-        ],
-      };
-
-    case 'tasks':
-      return {
-        tasks: [
-          {
-            id: `tsk-${uid()}`,
-            title: 'Primeira tarefa da lista',
-            status: 'in_progress',
-            assignee: 'Autor',
-            priority: 'medium',
-          },
-        ],
-      };
-
-    case 'writing':
-      return { writings: [] };
-
-    case 'diet':
-      return {
-        waterGlasses: 0,
-        dietMeals: [
-          {
-            id: `meal-${uid()}`,
-            time: '08:00 · Refeição 01',
-            foods: 'Descreva os alimentos...',
-            calories: 350,
-            proteinGrams: 20,
-            completed: false,
-          },
-        ],
-      };
-
-    case 'agenda':
-      return {
-        agendaEvents: [
-          {
-            id: `evt-${uid()}`,
-            date: new Date().toISOString().slice(0, 10),
-            time: '19:00',
-            title: 'Compromisso ou estudo semanal',
-            location: 'Local ou link',
-            category: 'Geral',
-            color: '#38bdf8',
-          },
-        ],
-      };
-
-    case 'roadmap':
-      return {
-        roadmapSteps: [
-          {
-            id: `step-${uid()}`,
-            phase: 'Fase 01 · Planeamento',
-            title: 'Marco Inicial',
-            description: 'Definição dos objetivos principais.',
-            status: 'planned',
-          },
-        ],
-      };
-
-    case 'mindmap': {
-      const centerId = 'node-center';
-      return {
-        mindMapNodes: [
-          {
-            id: centerId,
-            label: 'Ideia Central',
-            note: 'Ponto de partida',
-            x: 50,
-            y: 45,
-            color: '#2563eb',
-            icon: '00',
-          },
-        ],
-        mindMapEdges: [],
-      };
-    }
-
-    case 'blank_db':
-      return {
-        customTable: [
-          ['Item', 'Categoria', 'Status', 'Notas'],
-          ['Registo 01', 'Geral', 'Ativo', 'Observação inicial'],
-        ],
-      };
-
-    default:
-      return {};
-  }
-}
 
 function extractTopicMetadata(ct: CustomTopic): {
   icon: string | null;
@@ -511,14 +398,8 @@ export function TopicTabsManager({
         defaultIcon: 'nutrition' as TopicIconKey,
         defaultColor: '#f59e0b',
       },
-      {
-        type: 'writing' as TopicTemplateType,
-        section: 'models',
-        title: 'Poemas & Livros',
-        subtitle: `Mural de poemas, crônicas e capítulos ligado ao ${NOTEBOOK_NAME}.`,
-        defaultIcon: 'book' as TopicIconKey,
-        defaultColor: '#d97706',
-      },
+      // 'writing' (Poemas & Livros) saiu da lista: a escrita longa agora é feita no Sonnet
+      // e publicada como obra ou nota. Os tópicos que já existem continuam, só leitura.
       {
         type: 'agenda' as TopicTemplateType,
         section: 'models',
@@ -675,24 +556,6 @@ export function TopicTabsManager({
         .single();
       data = retry.data;
       error = retry.error;
-    }
-
-    // Banco antigo sem alguma coluna nova (42703): grava só o essencial, com o dono
-    if (error?.code === '42703') {
-      const legacyRetry = await supabase
-        .from('custom_topics')
-        .insert({
-          profile_id: fullPayload.profile_id,
-          name: cleanName,
-          tag: cleanTag,
-          color,
-          banner_url: bannerUrl,
-          description_blocks: descBlocks,
-        })
-        .select()
-        .single();
-      data = legacyRetry.data;
-      error = legacyRetry.error;
     }
 
     setSaving(false);
@@ -1411,33 +1274,6 @@ export function TopicTabsManager({
                           </button>
                         )}
 
-                        {modelItems.some((i) => i.type === 'writing') && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleChooseTemplate(
-                                'writing',
-                                'Poemas & Livros',
-                                'book',
-                                '#d97706',
-                                `Poemas, crônicas e capítulos — escritos aqui ou trazidos do ${NOTEBOOK_NAME}.`
-                              )
-                            }
-                            className="group rounded-2xl bg-amber-700/[0.08] hover:bg-amber-700/[0.14] border border-amber-600/25 hover:border-amber-600/60 p-5 text-left transition-all flex flex-col justify-between overflow-hidden h-60 shadow-sm"
-                          >
-                            <div>
-                              <h3 className="text-sm font-semibold text-primary">Poemas & Livros</h3>
-                              <p className="text-xs text-secondary mt-1">
-                                Mural de escritos ligado ao {NOTEBOOK_NAME}.
-                              </p>
-                            </div>
-                            <div className="rounded-xl bg-background/60 border border-border p-3 font-serif text-[11px] italic text-secondary leading-relaxed">
-                              <p className="not-italic font-bold text-primary text-xs mb-1">Soneto do recomeço</p>
-                              <p>De tudo, ao meu post serei atento</p>
-                              <p>antes, e com tal zelo, e sempre, e tanto…</p>
-                            </div>
-                          </button>
-                        )}
 
                         {modelItems.some((i) => i.type === 'diet') && (
                           <button

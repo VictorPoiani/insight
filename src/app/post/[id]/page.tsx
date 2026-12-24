@@ -141,9 +141,24 @@ export default function PostDiscussionPage() {
 
   useEffect(() => {
     loadAll();
+    // só recarrega quando quem está logado muda (não no evento inicial nem na renovação do token)
+    let lastUser: string | null | undefined;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (lastUser === undefined) lastUser = data.session?.user.id ?? null;
+    });
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => loadAll());
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      const uid = session?.user.id ?? null;
+      if (lastUser === undefined) {
+        lastUser = uid;
+        return;
+      }
+      if (uid !== lastUser) {
+        lastUser = uid;
+        loadAll();
+      }
+    });
     return () => subscription.unsubscribe();
   }, [loadAll, supabase]);
 

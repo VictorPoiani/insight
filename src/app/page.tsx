@@ -228,6 +228,24 @@ function CommunityHomeFeed() {
 
     let currentLogged: Profile | null = null;
 
+    // membros e posts não dependem de quem está logado: já saem junto com o perfil
+    // (antes esperavam perfil e follows terminarem, em cascata)
+    const listsP = Promise.all([
+      supabase
+        .from('profiles')
+        .select('*')
+        .order('last_seen_at', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false })
+        .limit(MEMBERS_PAGE),
+      supabase.from('profiles').select('id', { count: 'exact', head: true }),
+      supabase
+        .from('posts')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(POSTS_PAGE),
+    ]);
+
     if (session?.user) {
       const { data: myProf } = await supabase
         .from('profiles')
@@ -261,20 +279,7 @@ function CommunityHomeFeed() {
 
     // membros: só os mais ativos (o carrossel e a aba Membros), com o total à parte;
     // autores dos posts são buscados por id logo abaixo
-    const [{ data: profilesData }, { count: totalMembers }, { data: postsData }] = await Promise.all([
-      supabase
-        .from('profiles')
-        .select('*')
-        .order('last_seen_at', { ascending: false, nullsFirst: false })
-        .order('created_at', { ascending: false })
-        .limit(MEMBERS_PAGE),
-      supabase.from('profiles').select('id', { count: 'exact', head: true }),
-      supabase
-        .from('posts')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(POSTS_PAGE),
-    ]);
+    const [{ data: profilesData }, { count: totalMembers }, { data: postsData }] = await listsP;
 
     const typedProfiles = (profilesData as Profile[] | null) || [];
     setProfiles(typedProfiles);
@@ -414,11 +419,25 @@ function CommunityHomeFeed() {
   useEffect(() => {
     loadExploreData();
 
+    // recarrega só quando a PESSOA muda (entrou, saiu, trocou de conta). O supabase-js
+    // reemite SIGNED_IN ao voltar para a aba e TOKEN_REFRESHED periodicamente: recarregar
+    // nesses casos perdia a paginação e a rolagem do feed.
+    let lastUser: string | null | undefined;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (lastUser === undefined) lastUser = data.session?.user.id ?? null;
+    });
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
-      // o evento inicial e as renovações de token não mudam quem está logado (o feed já carregou acima)
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') loadExploreData();
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      const uid = session?.user.id ?? null;
+      if (lastUser === undefined) {
+        lastUser = uid;
+        return;
+      }
+      if (uid !== lastUser) {
+        lastUser = uid;
+        loadExploreData();
+      }
     });
 
     return () => {

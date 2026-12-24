@@ -73,3 +73,19 @@ export function newPostPayload(
     ],
   };
 }
+
+const PART_LABEL: Record<string, string> = { livro: 'capítulo', poesia: 'poema', contos: 'conto', cronicas: 'crônica', artigos: 'artigo', roteiro: 'cena' };
+
+/** Parte nova de uma obra que a pessoa segue. */
+export function workPartPayload(p: { part_id: string; work_id: string; part_title: string; work_title: string; kind: string; cover_url: string | null }, authorName: string): PushPayload {
+  const label = PART_LABEL[p.kind] || 'parte';
+  return {
+    title: `Novo ${label} de ${shortText(p.work_title, 60)}`,
+    body: `${shortText(p.part_title, 80)}${authorName ? ` · ${authorName}` : ''}`,
+    url: `/obra/${p.work_id}/${p.part_id}`,
+    tag: `insight-part-${p.part_id}`,
+    image: isHttps(p.cover_url) ? p.cover_url : undefined,
+    timestamp: Date.now(),
+    actions: [{ action: 'open', title: 'Ler agora' }],
+  };
+}

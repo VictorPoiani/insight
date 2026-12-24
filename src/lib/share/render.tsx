@@ -1,4 +1,5 @@
 /** Peças comuns das imagens de compartilhamento (posts e perfis). */
+import { safeFetch } from '@/lib/net/safeFetch';
 
 type Weight = 500 | 700 | 800;
 let fontCache: { name: string; data: ArrayBuffer; weight: Weight }[] | null = null;
@@ -31,16 +32,16 @@ export async function toDataUrl(url: string | null | undefined): Promise<string 
   const testHttp = process.env.SHARE_TEST_HTTP === '1' && /^http:\/\/localhost:/.test(url || '');
   if (!url || (!/^https:\/\//.test(url) && !testHttp)) return null;
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 3500);
-    const res = await fetch(url, { signal: ctrl.signal });
-    clearTimeout(t);
-    if (!res.ok) return null;
-    const type = (res.headers.get('content-type') || '').split(';')[0].trim();
+    if (testHttp) {
+      const res = await fetch(url as string);
+      const type = (res.headers.get('content-type') || '').split(';')[0].trim();
+      if (!res.ok || !/^image\/(png|jpe?g)$/.test(type)) return null;
+      return `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`;
+    }
+    // URL vem do usuário: IP conferido a cada redirect (sem rede interna) e corte em 4 MB durante o download
+    const { type, body } = await safeFetch(url as string, 4 * 1024 * 1024, 'image/png,image/jpeg;q=0.9', Date.now() + 3500);
     if (!/^image\/(png|jpe?g)$/.test(type)) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > 4 * 1024 * 1024) return null;
-    return `data:${type};base64,${buf.toString('base64')}`;
+    return `data:${type};base64,${body.toString('base64')}`;
   } catch {
     return null;
   }

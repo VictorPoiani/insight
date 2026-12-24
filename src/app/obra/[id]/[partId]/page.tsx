@@ -24,6 +24,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   return {
     title: `${d.part.title} · ${d.work.title} · Insight`,
     description,
+    alternates: { canonical: `/obra/${d.work.id}/${d.part.id}` },
     openGraph: {
       title: `${d.part.title} · ${d.work.title}`,
       description: description || `${kindDef(d.work.kind).label}${by ? ` de ${by}` : ''} no Insight.`,

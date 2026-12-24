@@ -11,7 +11,8 @@
 
   --primary: #f4f4f5;
   --secondary: #a1a1aa;
-  --muted: #71717a;
+  /* texto de apoio: >= 4.5:1 sobre o fundo (WCAG AA) */
+  --muted: #84848d;
 
   /* Azul Metálico */
   --accent: #2563eb;
@@ -81,7 +82,7 @@
 
   --primary: #f4f4f5;
   --secondary: #a1a1aa;
-  --muted: #63636b;
+  --muted: #7d7d86;
 }
 
 /* ============================================================================

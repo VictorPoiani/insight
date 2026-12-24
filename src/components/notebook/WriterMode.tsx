@@ -31,6 +31,7 @@ import {
   FilePlus2,
   Volume2,
   X,
+  Eye,
 } from 'lucide-react';
 import { useEditor, EditorContent, type Editor } from '@tiptap/react';
 import { Extension } from '@tiptap/core';
@@ -160,13 +161,15 @@ interface Props {
   chapters: NotebookItem[];
   onOpen: (id: string) => void;
   onPublish: (item: NotebookItem) => void;
+  /** prova final: o capítulo como o leitor vai ver (salva antes) */
+  onPreview?: (item: NotebookItem) => void;
   immersive: boolean;
   onImmersive: (v: boolean) => void;
   role?: string | null;
   level?: number | null;
 }
 
-export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immersive, onImmersive, role, level }: Props) {
+export function WriterMode({ item, api, book, chapters, onOpen, onPublish, onPreview, immersive, onImmersive, role, level }: Props) {
   const [prefs, setPrefs] = useState<WriterPrefs>(DEFAULT_PREFS);
   const [showPrefs, setShowPrefs] = useState(false);
   const [words, setWords] = useState(item.word_count);
@@ -727,6 +730,20 @@ export function WriterMode({ item, api, book, chapters, onOpen, onPublish, immer
           <a href={`/post/${item.published_post_id}`} target="_blank" className="flex items-center gap-1 text-purple-400 hover:underline">
             <ExternalLink className="w-3.5 h-3.5" /> ver post
           </a>
+        )}
+        {onPreview && (
+          <button
+            type="button"
+            onClick={() => {
+              if (editor) save(editor);
+              onPreview(item);
+            }}
+            title="Prévia: como o leitor vai ver (Ctrl+Alt+R)"
+            className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[var(--nb-line,rgba(255,255,255,0.12))] font-semibold hover:bg-white/5"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Prévia</span>
+          </button>
         )}
         <button
           type="button"

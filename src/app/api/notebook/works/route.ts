@@ -7,7 +7,8 @@
  *        mode: 'now' | 'schedule' | 'refresh' | 'unpublish'  → { parts, errors }
  *   POST { action: 'delete', workId }                   → { ok }
  */
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
+import { sendWorkPartPushes } from '@/lib/push/workParts';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { buildPart } from '@/lib/notebook/workBuild';
@@ -52,8 +53,8 @@ export async function POST(req: NextRequest) {
       genre: String(m.genre || '').slice(0, 60),
       status: WORK_STATUS.some((s) => s.id === m.status) ? m.status : 'andamento',
       visibility: m.visibility === 'followers' || m.visibility === 'link' ? m.visibility : 'public',
-      // feed só para obra pública com capa (o banco confere de novo)
-      to_feed: m.to_feed !== false && !!cover && (m.visibility == null || m.visibility === 'public'),
+      // capa é opcional: sem ela o cartão do feed usa a cor da obra
+      to_feed: m.to_feed !== false && (m.visibility == null || m.visibility === 'public'),
       is_public: m.is_public !== false,
       site_origin: publicSiteUrl(),
     };
@@ -62,7 +63,10 @@ export async function POST(req: NextRequest) {
       ? await supabase.from('notebook_works').update(row).eq('id', existing.id).select(WORK_COLUMNS).single()
       : await supabase.from('notebook_works').insert(row).select(WORK_COLUMNS).single();
     if (res.error || !res.data) return err('Não foi possível salvar a obra.', 422);
-    if (row.is_public) await createAdminClient().rpc('notebook_release_parts', { p_work: res.data.id });
+    if (row.is_public) {
+      await createAdminClient().rpc('notebook_release_parts', { p_work: res.data.id });
+      after(() => sendWorkPartPushes().catch(() => null));
+    }
     return NextResponse.json({ work: res.data });
   }
 
@@ -156,6 +160,8 @@ export async function POST(req: NextRequest) {
     }
 
     await createAdminClient().rpc('notebook_release_parts', { p_work: workId });
+    // avisa quem segue a obra depois da resposta (não atrasa o autor)
+    after(() => sendWorkPartPushes().catch(() => null));
     const { data: parts } = await supabase.from('notebook_work_parts').select(PART_META_COLUMNS).eq('work_id', workId).order('position');
     return NextResponse.json({ parts: parts || [], errors });
   }

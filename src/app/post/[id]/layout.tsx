@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
+import { notFound } from 'next/navigation';
 import { siteUrl } from '@/lib/account/mailer';
+import { createServerSupabase } from '@/lib/supabase/server';
 
 /** Prévia do link do post (WhatsApp, Instagram, X, Telegram...). */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -44,6 +46,23 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   }
 }
 
-export default function PostLayout({ children }: { children: React.ReactNode }) {
+/**
+ * Post inexistente (ou que a pessoa não pode ver) responde 404 de verdade, no
+ * servidor, antes de qualquer streaming. A consulta usa a sessão de quem abre,
+ * então o autor continua vendo o próprio post privado ou rascunho (RLS).
+ */
+export default async function PostLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
+  let exists = true;
+  try {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.from('posts').select('id').eq('id', id).maybeSingle();
+    // erro de rede/banco não vira 404: a página do post decide no navegador
+    exists = Boolean(data) || Boolean(error);
+  } catch {
+    exists = true;
+  }
+  if (!exists) notFound();
   return children;
 }

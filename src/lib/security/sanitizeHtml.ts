@@ -17,14 +17,16 @@ const ALLOWED_ATTR = ['href', 'title', 'style', 'class', 'color', 'target', 'rel
 const SAFE_URL = /^(?:https?:|mailto:|\/(?!\/)|#)/i;
 
 /**
- * Classes e estilos que o editor realmente produz. O resto sai: HTML colado de
+ * Classes e estilos que o editor realmente produz. Cor de texto (`color`) não
+ * entra: o editor não tem essa ferramenta (só destaque de fundo), e toda cor de
+ * texto gravada veio de colagem, com a cor do tema de onde foi copiada (o branco
+ * do tema escuro sumia no tema claro). O resto sai: HTML colado de
  * outro site (ou do próprio Insight) trazia classes de layout do Tailwind, como
  * `grid grid-cols-12` (texto espremido numa coluna) ou `fixed inset-0 z-50`
  * (um post podia cobrir a tela inteira).
  */
 const ALLOWED_CLASSES = new Set(['mention-link']);
 const ALLOWED_STYLE: Record<string, RegExp> = {
-  color: /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\)|[a-z]{3,20})$/i,
   'background-color': /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\)|[a-z]{3,20})$/i,
   'font-weight': /^(normal|bold|bolder|lighter|[1-9]00)$/i,
   'font-style': /^(normal|italic|oblique)$/i,
@@ -34,12 +36,18 @@ const ALLOWED_STYLE: Record<string, RegExp> = {
   'font-size': /^(\d{1,2}(\.\d+)?(px|em|rem|%)|x-small|small|medium|large|x-large|xx-large|smaller|larger)$/i,
 };
 
-function cleanStyle(style: string): string {
+// destaque em bloco inteiro nunca vem do editor (ele marca trechos, em <span>):
+// vem de texto colado, com o fundo do tema de onde foi copiado
+const BLOCK_TAGS = new Set(['DIV', 'P', 'H1', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'LI', 'UL', 'OL', 'PRE']);
+const COLOR_PROPS = new Set(['background-color']);
+
+function cleanStyle(style: string, keepColor = true): string {
   const out: string[] = [];
   for (const decl of style.split(';')) {
     const i = decl.indexOf(':');
     if (i < 0) continue;
     const prop = decl.slice(0, i).trim().toLowerCase();
+    if (!keepColor && COLOR_PROPS.has(prop)) continue;
     const value = decl.slice(i + 1).replace(/!important/gi, '').trim();
     const rule = ALLOWED_STYLE[prop];
     if (rule && value.length <= 60 && rule.test(value)) out.push(`${prop}: ${value}`);
@@ -64,7 +72,9 @@ function ensureHooks() {
     // url() e expressões saem
     const style = node.getAttribute?.('style');
     if (style != null) {
-      const clean = cleanStyle(style);
+      // "--tw-…" no style = estilo computado copiado de uma página (o editor nunca gera)
+      const pasted = /--tw-/i.test(style);
+      const clean = cleanStyle(style, !pasted && !BLOCK_TAGS.has(node.nodeName));
       if (clean) node.setAttribute('style', clean);
       else node.removeAttribute('style');
     }

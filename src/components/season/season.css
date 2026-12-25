@@ -1,0 +1,141 @@
+/* ==========================================================================
+   Tema natalino discreto (1º/dez a 6/jan) — ligado por <html data-season="natal">
+   Nada aqui muda a leitura: só o pisca-pisca no topo, a estrela do logo e neve leve.
+   ========================================================================== */
+
+/* pisca-pisca no topo: um fio fino com lampadinhas que acendem em ritmos diferentes */
+.season-lights {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 14px;
+  z-index: 60;
+  pointer-events: none;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+  padding: 0 6px;
+}
+.season-lights::before {
+  /* o fio */
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 1px;
+  height: 1px;
+  background: rgba(120, 113, 108, 0.55);
+}
+.season-lights span {
+  position: relative;
+  width: 6px;
+  height: 9px;
+  margin-top: var(--sag, 2px);
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: var(--bulb);
+  opacity: 0.35;
+  box-shadow: 0 0 0 transparent;
+  animation-name: season-blink;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+.season-lights span::before {
+  /* o soquete da lâmpada */
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: -2px;
+  width: 4px;
+  height: 3px;
+  border-radius: 1px;
+  background: #57534e;
+}
+@keyframes season-blink {
+  0%, 100% { opacity: 0.3; box-shadow: 0 0 0 transparent; }
+  50% { opacity: 1; box-shadow: 0 0 6px 1px var(--bulb), 0 0 14px 2px color-mix(in srgb, var(--bulb) 40%, transparent); }
+}
+[data-theme='light'] .season-lights::before { background: rgba(87, 83, 78, 0.45); }
+/* celular: menos lâmpadas, mais espaçadas */
+@media (max-width: 640px) {
+  .season-lights span:nth-child(n + 25) { display: none; }
+  .season-lights span { width: 5px; height: 7px; }
+  .season-lights span::before { left: 0.5px; }
+}
+
+/* o asterisco do logo vira uma estrela dourada que brilha devagar
+   (o Rainbow do Nitro, quando ativo, continua tendo prioridade) */
+html[data-season='natal']:not([data-nitro-rainbow='on']) .insight-logo .il-star {
+  color: #d9b45a;
+  text-shadow: 0 0 10px rgba(217, 180, 90, 0.45);
+  animation: season-twinkle 4.5s ease-in-out infinite;
+}
+@keyframes season-twinkle {
+  0%, 100% { text-shadow: 0 0 6px rgba(217, 180, 90, 0.3); }
+  50% { text-shadow: 0 0 14px rgba(217, 180, 90, 0.65); }
+}
+[data-theme='light'][data-season='natal']:not([data-nitro-rainbow='on']) .insight-logo .il-star {
+  color: #b7862a;
+  text-shadow: none;
+}
+
+/* saudação pequena logo abaixo do logo */
+.season-greeting { display: none; }
+[data-season='natal'] .season-greeting {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 180, 90, 0.35);
+  color: #d9b45a;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+[data-theme='light'][data-season='natal'] .season-greeting { color: #9a6f1c; border-color: rgba(154, 111, 28, 0.35); }
+
+/* neve: poucos flocos, lentos, atrás do conteúdo */
+.season-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.season-snow span {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: #f4f4f5;
+  filter: blur(0.3px);
+  animation-name: season-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+[data-theme='light'] .season-snow span { background: #94a3b8; }
+@keyframes season-fall {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(var(--drift, 0px), 105vh, 0); }
+}
+
+/* sem movimento para quem pediu menos animação (sistema ou Insight) */
+@media (prefers-reduced-motion: reduce) {
+  .season-snow { display: none; }
+  html[data-season='natal'] .insight-logo .il-star { animation: none; }
+  .season-lights span { animation: none; opacity: 0.85; box-shadow: 0 0 5px var(--bulb); }
+}
+[data-reduce-motion='true'] .season-snow { display: none; }
+[data-reduce-motion='true'] .season-lights span { animation: none !important; opacity: 0.85; box-shadow: 0 0 5px var(--bulb); }
+[data-season='natal'] .season-greeting::before {
+  content: '✦';
+  font-size: 9px;
+  line-height: 1;
+}
+
+/* celular: metade dos flocos, para não passar tanto por cima do texto */
+@media (max-width: 640px) {
+  .season-snow span:nth-child(2n) { display: none; }
+}

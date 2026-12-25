@@ -22,6 +22,15 @@ const FLAKES = Array.from({ length: 22 }, (_, i) => {
   return { left, size, duration, delay, drift, opacity };
 });
 
+// pisca-pisca: cores e ritmos alternados (sem Math.random, igual no servidor e no navegador)
+const BULB_COLORS = ['#e0453a', '#e8b54a', '#3aa169', '#4f8fe6'];
+const BULBS = Array.from({ length: 48 }, (_, i) => ({
+  color: BULB_COLORS[i % BULB_COLORS.length],
+  delay: -((i * 0.53) % 2.4),
+  duration: 1.6 + ((i * 7) % 5) * 0.35,
+  sag: i % 2 ? 5 : 2,
+}));
+
 export function SeasonalEffects() {
   const [on, setOn] = useState(false);
 
@@ -36,6 +45,23 @@ export function SeasonalEffects() {
 
   if (!on) return null;
   return (
+    <>
+    {/* pisca-pisca no topo da tela */}
+    <div aria-hidden className="season-lights">
+      {BULBS.map((b, i) => (
+        <span
+          key={i}
+          style={
+            {
+              ['--bulb' as string]: b.color,
+              ['--sag' as string]: `${b.sag}px`,
+              animationDuration: `${b.duration}s`,
+              animationDelay: `${b.delay}s`,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </div>
     <div aria-hidden className="season-snow">
       {FLAKES.map((f, i) => (
         <span
@@ -54,6 +80,7 @@ export function SeasonalEffects() {
         />
       ))}
     </div>
+    </>
   );
 }
 

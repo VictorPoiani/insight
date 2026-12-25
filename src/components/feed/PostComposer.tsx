@@ -1,5 +1,6 @@
 'use client';
 
+import { sanitizePastedHtml } from '@/lib/security/sanitizeHtml';
 import { fetchPostQuota, quotaBlock, type PostQuota } from '@/lib/postQuota';
 import { PostQuotaNotice } from './PostQuotaNotice';
 import { notify } from '@/lib/ui/feedback';
@@ -538,6 +539,21 @@ function RichBlockEditable({
     }
   }
 
+  // colar: entra só o texto com a formatação básica (negrito, itálico, links,
+  // quebras de linha). Antes o HTML vinha inteiro, com o layout de onde foi copiado
+  // (classes e grades de outro post espremiam o texto numa coluna)
+  function handlePaste(e: React.ClipboardEvent<HTMLDivElement>) {
+    const data = e.clipboardData;
+    if (!data) return;
+    const html = block.type === 'code' ? '' : data.getData('text/html');
+    const text = data.getData('text/plain');
+    if (!html && !text) return;
+    e.preventDefault();
+    const clean = html ? sanitizePastedHtml(html) : '';
+    if (clean) document.execCommand('insertHTML', false, clean);
+    else document.execCommand('insertText', false, text);
+  }
+
   return (
     <div
       ref={ref}
@@ -550,6 +566,7 @@ function RichBlockEditable({
       onFocus={onFocus}
       onInput={handleInput}
       onKeyDown={handleKeyDown}
+      onPaste={handlePaste}
       style={{ textAlign: block.align || 'left' }}
       className={`notion-editable w-full focus:outline-none break-words ${className}`}
     />

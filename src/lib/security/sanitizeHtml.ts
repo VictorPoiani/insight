@@ -16,6 +16,37 @@ const ALLOWED_TAGS = [
 const ALLOWED_ATTR = ['href', 'title', 'style', 'class', 'color', 'target', 'rel', 'data-mention'];
 const SAFE_URL = /^(?:https?:|mailto:|\/(?!\/)|#)/i;
 
+/**
+ * Classes e estilos que o editor realmente produz. O resto sai: HTML colado de
+ * outro site (ou do próprio Insight) trazia classes de layout do Tailwind, como
+ * `grid grid-cols-12` (texto espremido numa coluna) ou `fixed inset-0 z-50`
+ * (um post podia cobrir a tela inteira).
+ */
+const ALLOWED_CLASSES = new Set(['mention-link']);
+const ALLOWED_STYLE: Record<string, RegExp> = {
+  color: /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\)|[a-z]{3,20})$/i,
+  'background-color': /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\)|[a-z]{3,20})$/i,
+  'font-weight': /^(normal|bold|bolder|lighter|[1-9]00)$/i,
+  'font-style': /^(normal|italic|oblique)$/i,
+  'text-decoration': /^[a-z\s-]{1,40}$/i,
+  'text-decoration-line': /^[a-z\s-]{1,40}$/i,
+  'text-align': /^(left|right|center|justify|start|end)$/i,
+  'font-size': /^(\d{1,2}(\.\d+)?(px|em|rem|%)|x-small|small|medium|large|x-large|xx-large|smaller|larger)$/i,
+};
+
+function cleanStyle(style: string): string {
+  const out: string[] = [];
+  for (const decl of style.split(';')) {
+    const i = decl.indexOf(':');
+    if (i < 0) continue;
+    const prop = decl.slice(0, i).trim().toLowerCase();
+    const value = decl.slice(i + 1).replace(/!important/gi, '').trim();
+    const rule = ALLOWED_STYLE[prop];
+    if (rule && value.length <= 60 && rule.test(value)) out.push(`${prop}: ${value}`);
+  }
+  return out.join('; ');
+}
+
 let hooked = false;
 function ensureHooks() {
   if (hooked) return;
@@ -29,10 +60,20 @@ function ensureHooks() {
         node.setAttribute('rel', 'noopener noreferrer nofollow');
       }
     }
-    // CSS inline: só cores/estilo de texto do editor; nada de url(), posição ou expressões
+    // CSS inline: só os estilos de texto do editor (lista acima); layout, posição,
+    // url() e expressões saem
     const style = node.getAttribute?.('style');
-    if (style && /url\s*\(|expression\s*\(|position\s*:|@import|behavior\s*:/i.test(style)) {
-      node.removeAttribute('style');
+    if (style != null) {
+      const clean = cleanStyle(style);
+      if (clean) node.setAttribute('style', clean);
+      else node.removeAttribute('style');
+    }
+    // classes: só as do próprio editor (menções)
+    const cls = node.getAttribute?.('class');
+    if (cls != null) {
+      const keep = cls.split(/\s+/).filter((c) => ALLOWED_CLASSES.has(c));
+      if (keep.length) node.setAttribute('class', keep.join(' '));
+      else node.removeAttribute('class');
     }
   });
 }
@@ -46,6 +87,33 @@ export function sanitizeUserHtml(dirty?: string | null): string {
     ALLOW_DATA_ATTR: false,
     ALLOWED_URI_REGEXP: SAFE_URL,
   });
+}
+
+/**
+ * HTML colado no editor de posts: fica só o texto com negrito, itálico,
+ * sublinhado, riscado, código, links e quebras de linha. Some o layout de onde
+ * veio (divs, classes, estilos, ícones, botões de outro post).
+ */
+export function sanitizePastedHtml(dirty?: string | null): string {
+  if (!dirty) return '';
+  ensureHooks();
+  // fim de bloco vira quebra de linha antes de as tags de bloco sumirem
+  const flat = dirty
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<\/(p|div|li|h[1-6]|blockquote|pre|tr)>/gi, '$&<br>')
+    .replace(/<(hr)\b[^>]*>/gi, '<br>');
+  const clean = DOMPurify.sanitize(flat, {
+    ALLOWED_TAGS: ['b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'code', 'a', 'br'],
+    ALLOWED_ATTR: ['href', 'target', 'rel'],
+    ALLOW_DATA_ATTR: false,
+    ALLOWED_URI_REGEXP: SAFE_URL,
+    KEEP_CONTENT: true,
+  });
+  // no máximo uma linha em branco seguida; sem quebras no começo e no fim
+  return clean
+    .replace(/(\s*<br\s*\/?>\s*){3,}/gi, '<br><br>')
+    .replace(/^(\s*<br\s*\/?>)+|(<br\s*\/?>\s*)+$/gi, '')
+    .trim();
 }
 
 /**

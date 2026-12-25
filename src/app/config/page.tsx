@@ -1,6 +1,7 @@
 'use client';
 
 import { isPasswordLeaked, LEAKED_PASSWORD_MESSAGE } from '@/lib/account/pwnedPassword';
+import { isChristmasSeason, SEASON_OFF_KEY } from '@/lib/season';
 import { repairPushSubscription } from '@/lib/push/repair';
 import { SignupSwitch } from '@/components/account/SignupSwitch';
 import { NotebookCodesPanel } from '@/components/notebook/NotebookCodesPanel';
@@ -196,6 +197,13 @@ function FluidSwitch({
 }
 
 export default function ConfigPage() {
+  // tema de fim de ano: ligado por padrão na temporada; a escolha fica neste aparelho
+  const [seasonOn, setSeasonOn] = useState(true);
+  useEffect(() => {
+    try {
+      setSeasonOn(localStorage.getItem(SEASON_OFF_KEY) !== '1');
+    } catch {}
+  }, []);
   const router = useRouter();
   const supabase = createClient();
 
@@ -1362,6 +1370,28 @@ export default function ConfigPage() {
                 }
               />
             </div>
+
+            {mounted && isChristmasSeason() && (
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold text-primary">Tema de fim de ano</p>
+                  <p className="text-xs text-muted">Neve leve, estrela dourada no logo e enfeites discretos (até 6 de janeiro)</p>
+                </div>
+                <FluidSwitch
+                  checked={seasonOn}
+                  onChange={() => {
+                    const next = !seasonOn;
+                    setSeasonOn(next);
+                    try {
+                      if (next) localStorage.removeItem(SEASON_OFF_KEY);
+                      else localStorage.setItem(SEASON_OFF_KEY, '1');
+                    } catch {}
+                    if (next) document.documentElement.setAttribute('data-season', 'natal');
+                    else document.documentElement.removeAttribute('data-season');
+                  }}
+                />
+              </div>
+            )}
 
             <div className="flex items-center justify-between gap-4">
               <div>

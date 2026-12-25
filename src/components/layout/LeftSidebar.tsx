@@ -3,6 +3,7 @@
 import { useVisiblePolling } from '@/lib/useVisiblePolling';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { SeasonGreeting } from '@/components/season/SeasonalEffects';
 import { InsightLogo } from '@/components/brand/InsightLogo';
 import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -359,8 +360,10 @@ export function LeftSidebar() {
           }`}
         >
           {!isCollapsed && (
-            <Link href="/" className="inline-flex items-center truncate">
+            <Link href="/" className="inline-flex flex-col items-start min-w-0">
               <InsightLogo className="text-2xl" />
+              {/* só aparece na temporada de fim de ano (data-season="natal") */}
+              <SeasonGreeting className="mt-1" />
             </Link>
           )}
 

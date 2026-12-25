@@ -1,4 +1,6 @@
 import { publicSiteUrl } from '@/lib/publicSiteUrl';
+import { SeasonalEffects } from '@/components/season/SeasonalEffects';
+import { seasonInitScript } from '@/lib/season';
 import { SiteMetrics } from '@/components/layout/SiteMetrics';
 import { MentionAutocomplete } from '@/components/mentions/MentionAutocomplete';
 import { ModalScrollLock } from '@/components/layout/ModalScrollLock';
@@ -117,6 +119,7 @@ export default function RootLayout({
     <html lang="pt-BR" data-theme="dark" className={NAME_FONT_VARIABLES} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: seasonInitScript }} />
       </head>
       <body className="bg-background text-primary antialiased selection:bg-accent selection:text-background transition-colors duration-200">
         {/* Camada de Filtro Quente / Proteção Ocular Noturna */}
@@ -130,6 +133,8 @@ export default function RootLayout({
           className="pointer-events-none fixed inset-0 z-[9999] transition-opacity duration-300"
         />
 
+        {/* tema de fim de ano (1º/dez a 6/jan): neve leve; desliga em Configurações */}
+        <SeasonalEffects />
         <ReleaseNotesModal />
         {/* métricas de visitas e de velocidade real (painel da Vercel) */}
         <SiteMetrics />
